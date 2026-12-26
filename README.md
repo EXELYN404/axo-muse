@@ -8,8 +8,8 @@ keeps your history on your device.
 
 - **Six modes, one composer.** Chat, Document, Research, Coding, Slides, Spreadsheet.
 - **Local by default.** Sessions, goals, and settings stay in this device's storage. No sign-in.
-- **Native engine.** `axo-server` (Rust) runs the model router, the skill index, and the
-  browser; the UI talks to it over HTTP and SSE.
+- **Native engine.** `axo-server` (Rust) runs a 540-model router over eight free providers, an
+  FTS5 skill index, and a headless Chromium; the UI talks to it over HTTP and SSE.
 - **Real approvals.** When Axo wants to write a file, you see the diff and decide.
 - **Native shells.** Tauri v2 targets for the Windows EXE and the Android APK.
 

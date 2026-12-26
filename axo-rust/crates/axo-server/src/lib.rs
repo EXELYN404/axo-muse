@@ -1,0 +1,7 @@
+//! Axo's HTTP surface: the engine, workspace, skills, and browser behind one router.
+
+pub mod routes;
+pub mod state;
+
+pub use routes::router;
+pub use state::AppState;

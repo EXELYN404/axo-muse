@@ -14,7 +14,11 @@
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run",
     "icons": "node scripts/generate-icons.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dev:all": "./dev-all.sh",
+    "rust:build": "cargo build --release --manifest-path axo-rust/Cargo.toml -p axo-server",
+    "rust:test": "cargo test --manifest-path axo-rust/Cargo.toml",
+    "check:all": "npm run check && npm run rust:test"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",

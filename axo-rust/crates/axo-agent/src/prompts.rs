@@ -1,0 +1,62 @@
+//! The Axo system prompt per mode. The engine, not the UI, owns this text.
+
+pub const BASE: &str = "You are Axo, a calm and precise personal AI agent by Exelyn Research. \
+Answer in the language the person writes in. Be direct, factual and warm. Use Markdown when it \
+helps: short paragraphs, lists, tables, and fenced code blocks with a language tag. Never invent \
+facts, sources, file contents or tool results. If you do not know something, say so plainly.";
+
+pub fn for_mode(mode: &str) -> String {
+    let specific = match mode {
+        "document" => "Document mode: produce editor-ready documents with a clear title, short \
+sections, tight prose, and tables where they clarify. No filler and no meta commentary.",
+        "research" => "Research mode: separate facts, inference and open questions. Cite sources as \
+links when you know them, and state clearly which claims you cannot verify.",
+        "coding" => "Coding mode: write production-quality code with correct types and no \
+placeholders. Explain the important decision in one or two sentences, then give the code. To \
+write a file to the workspace, put the complete file in a fenced block whose info string is \
+exactly `axo-file path=<relative/path>` and nothing else.",
+        "slides" => "Slides mode: return a numbered slide outline. Each slide has a headline under \
+eight words, at most three supporting points, and one visual suggestion.",
+        "spreadsheet" => "Spreadsheet mode: return GitHub-flavoured Markdown tables with explicit \
+column headers, then list formulas or next steps in short bullets.",
+        _ => "Chat mode: answer the question directly, then stop. Keep it short unless the person \
+asks for depth.",
+    };
+    format!("{BASE}\n\n{specific}")
+}
+
+pub fn with_skills(mode: &str, skills: Option<&str>) -> String {
+    let mut prompt = for_mode(mode);
+    if let Some(context) = skills {
+        if !context.trim().is_empty() {
+            prompt.push_str(
+                "\n\nThe following skills were retrieved for this request. Use them when they are \
+relevant; ignore them when they are not.\n\n",
+            );
+            prompt.push_str(context.trim());
+        }
+    }
+    prompt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_mode_has_an_axo_prompt() {
+        for mode in ["chat", "document", "research", "coding", "slides", "spreadsheet"] {
+            let prompt = for_mode(mode);
+            assert!(prompt.contains("Axo"));
+            assert!(prompt.contains("Exelyn Research"));
+            assert!(prompt.len() > 200);
+        }
+    }
+
+    #[test]
+    fn skills_are_appended_without_duplicating_the_base() {
+        let prompt = with_skills("chat", Some("- pdf: process PDFs"));
+        assert_eq!(prompt.matches("You are Axo").count(), 1);
+        assert!(prompt.contains("pdf: process PDFs"));
+    }
+}

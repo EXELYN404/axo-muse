@@ -31,9 +31,11 @@ else appends. There is one assistant message per turn, never a duplicated one.
 
 ## Model routing
 
-`axo-agent` keeps a FreeLLMAPI-style SQLite catalog: `providers`, `models`, `api_keys`,
-`requests`, `rate_limit_usage`, `rate_limit_cooldowns`, `routing_state`. Four strategies pick the
-next model:
+`axo-agent` keeps a FreeLLMAPI-style SQLite catalog (`.cache/axo.db`): `providers`, `models`,
+`api_keys`, `requests`, `rate_limit_usage`, `rate_limit_cooldowns`, `routing_state`,
+`settings`, `approvals`. It seeds 540 models across eight OpenAI-compatible providers
+(Pollinations keyless, OpenRouter, Groq, Cerebras, Google AI Studio, Mistral, Together, NVIDIA
+NIM) with encrypted keys and per-request usage. Four strategies pick the next model:
 
 - `balanced` — weighted score of intelligence, speed, and recent health
 - `smartest` — highest intelligence rank first
@@ -45,10 +47,18 @@ Zero-Setup mode. Rate-limit cooldowns are per provider, model, and key.
 
 ## Skills
 
-`axo-skill-loader` builds an SQLite FTS5 index from public skill and MCP sources
-(`anthropics/skills`, community skill repositories, and the MCP registry). The engine searches
-it before each turn and adds the best matches to the system prompt. There is no "Skills & tools"
-button: retrieval is automatic.
+`axo-skill-loader` builds an SQLite FTS5 index (`contentless_delete`, porter + unicode61) from
+public sources: the `SKILL.md` trees of `anthropics/skills` (document and example plugins) and
+community repositories, GitHub topics (`claude-skills`, `agent-skills`, `mcp-server`,
+`skill-sh`), and the official MCP registry with cursor pagination. `SKILL.md` bodies are fetched
+lazily into `.cache/fetched/` and folded back into the index. The engine searches it before each
+turn and adds at most five matches to the system prompt. There is no "Skills & tools" button:
+retrieval is automatic.
+
+Measured latency: selective FTS5 queries over a 200,000-entry synthetic index stay under 10 ms
+(`cargo test -p axo-skill-loader --release -- --ignored`); a query whose terms appear in every
+row ranks the whole index and costs roughly 200 ms at that scale. The shipped index is built
+from the sources above, so its size depends on what those sources publish.
 
 ## Approvals
 
@@ -66,10 +76,12 @@ frame, renders Markdown, downloads a single file, or zips a whole project.
 
 ## Browser
 
-`axo-browser` drives a local headless browser with a persistent profile. Frames come back as
-PNG data URLs; clicks, typing, keys, scrolling, and navigation are forwarded to the live page, so
-the viewport is genuinely interactive. "Use This Page in Chat" puts the page title and URL into
-the composer.
+`axo-browser` drives a local headless Chromium over the DevTools protocol with a persistent
+profile in `.cache/browser-profile`. Frames come back as PNG data URLs from
+`Page.captureScreenshot`; clicks, typing, keys, scrolling, and navigation are dispatched with
+`Input.*` and `Page.navigate`, so the viewport is genuinely interactive and the browser keeps its
+cookies between sessions. Set `AXO_CHROMIUM` when Chromium is not on `PATH`. "Use This Page in
+Chat" puts the page title and URL into the composer.
 
 ## Goals
 

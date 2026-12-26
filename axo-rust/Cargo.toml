@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/axo-server",
+  "crates/axo-agent",
+  "crates/axo-skill-loader",
+  "crates/axo-browser",
+  "crates/axo-workspace",
+  "crates/axo-verifier",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+futures-util = "0.3"
+base64 = "0.22"
+aes-gcm = "0.10"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tokio-tungstenite = "0.24"
+url = "2"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
+async-stream = "0.3"
