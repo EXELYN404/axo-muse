@@ -1,9 +1,0 @@
-node_modules
-dist
-ios
-android
-references
-resources
-package-lock.json
-.data
-.build

@@ -1,0 +1,237 @@
+import { Download, FileArchive, FolderClosed, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ProjectFile } from "../../shared/types";
+import { Markdown } from "../components/Markdown";
+import { api } from "../lib/api";
+
+type Filter = "all" | "documents" | "code" | "images";
+
+const FILTERS: Array<{ id: Filter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "documents", label: "Documents" },
+  { id: "code", label: "Code" },
+  { id: "images", label: "Images" },
+];
+
+const matches = (file: ProjectFile, filter: Filter) => {
+  if (filter === "all") return true;
+  if (filter === "documents")
+    return ["markdown", "document", "sheet", "slides", "html"].includes(file.kind);
+  if (filter === "code") return file.kind === "code";
+  return file.kind === "image";
+};
+
+const size = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+type ProjectsState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; root: string; projects: Array<{ name: string; files: ProjectFile[]; updated: number }> };
+
+export function ProjectsPage() {
+  const [state, setState] = useState<ProjectsState>({ status: "loading" });
+  const [active, setActive] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [preview, setPreview] = useState<{ path: string; content: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setState({ status: "loading" });
+    try {
+      const { root, projects } = await api.projects();
+      setState({ status: "ready", root, projects });
+      setActive((current) => current ?? projects[0]?.name ?? null);
+    } catch (error) {
+      setState({ status: "error", message: (error as Error).message });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const project = useMemo(
+    () => (state.status === "ready" ? state.projects.find((item) => item.name === active) : undefined),
+    [state, active],
+  );
+
+  const visible = useMemo(
+    () => (project ? project.files.filter((file) => matches(file, filter)) : []),
+    [project, filter],
+  );
+
+  useEffect(() => {
+    setPreview(null);
+  }, [active]);
+
+  const openFile = useCallback(async (path: string) => {
+    try {
+      const file = await api.fileText(path);
+      setPreview({ path: file.path, content: file.content });
+    } catch (error) {
+      setPreview({ path, content: (error as Error).message });
+    }
+  }, []);
+
+  return (
+    <section className="axo-page axo-projects">
+      <div className="axo-page-head">
+        <div>
+          <h1>Projects</h1>
+          <p>Everything Axo writes lands in one workspace.</p>
+        </div>
+        <button
+          type="button"
+          className="axo-icon-btn"
+          aria-label="Refresh projects"
+          onClick={() => void load()}
+        >
+          <RefreshCw size={16} strokeWidth={1.8} />
+        </button>
+      </div>
+
+      {state.status === "loading" ? (
+        <div className="axo-project-skeleton">
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : state.status === "error" ? (
+        <div className="axo-empty">
+          <FolderClosed size={22} strokeWidth={1.6} />
+          <p>{state.message}</p>
+          <button type="button" className="axo-btn axo-btn-small" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      ) : state.projects.length === 0 ? (
+        <div className="axo-empty">
+          <FolderClosed size={22} strokeWidth={1.6} />
+          <p>No projects yet. Ask Axo in Coding or Document mode and approve the write.</p>
+        </div>
+      ) : (
+        <>
+          <div className="axo-project-strip" role="tablist" aria-label="Projects">
+            {state.projects.map((item) => (
+              <button
+                key={item.name}
+                type="button"
+                role="tab"
+                aria-selected={item.name === active}
+                className="axo-project-chip"
+                data-active={item.name === active}
+                onClick={() => setActive(item.name)}
+              >
+                <FolderClosed size={14} strokeWidth={1.8} />
+                {item.name}
+                <small>{item.files.length}</small>
+              </button>
+            ))}
+          </div>
+
+          {project ? (
+            <div className="axo-card axo-project-card">
+              <header className="axo-project-head">
+                <div>
+                  <strong>{project.name}</strong>
+                  <span>
+                    {project.files.length} files · updated{" "}
+                    {new Date(project.updated).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
+                </div>
+                <a
+                  className="axo-btn axo-btn-small"
+                  href={api.zipUrl(project.name)}
+                  download
+                >
+                  <FileArchive size={13} strokeWidth={1.9} />
+                  ZIP
+                </a>
+              </header>
+
+              <div className="axo-filter-row" role="tablist" aria-label="File filters">
+                {FILTERS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === item.id}
+                    className="axo-filter-pill"
+                    data-active={filter === item.id}
+                    onClick={() => setFilter(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <ul className="axo-file-list">
+                {visible.map((file) => (
+                  <li key={file.path} data-selected={preview?.path === file.path}>
+                    <button
+                      type="button"
+                      className="axo-file-main"
+                      onClick={() => void openFile(file.path)}
+                    >
+                      <strong>{file.name}</strong>
+                      <small>
+                        {file.kind} · {size(file.size)}
+                      </small>
+                    </button>
+                    <a
+                      className="axo-icon-btn"
+                      href={api.downloadFileUrl(file.path)}
+                      aria-label={`Download ${file.name}`}
+                      download
+                    >
+                      <Download size={14} strokeWidth={1.8} />
+                    </a>
+                  </li>
+                ))}
+                {visible.length === 0 ? (
+                  <li className="axo-file-empty">No files in this filter.</li>
+                ) : null}
+              </ul>
+
+              {preview ? (
+                <div className="axo-preview">
+                  <div className="axo-preview-head">
+                    <code>{preview.path}</code>
+                    <a
+                      className="axo-btn axo-btn-small axo-btn-ghost"
+                      href={api.downloadFileUrl(preview.path)}
+                      download
+                    >
+                      Download
+                    </a>
+                  </div>
+                  {preview.path.endsWith(".html") ? (
+                    <iframe
+                      className="axo-preview-frame"
+                      title={preview.path}
+                      sandbox=""
+                      srcDoc={preview.content}
+                    />
+                  ) : preview.path.endsWith(".md") ? (
+                    <div className="axo-preview-body">
+                      <Markdown>{preview.content}</Markdown>
+                    </div>
+                  ) : (
+                    <pre className="axo-preview-code">{preview.content}</pre>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <p className="axo-projects-root">{state.root}</p>
+        </>
+      )}
+    </section>
+  );
+}

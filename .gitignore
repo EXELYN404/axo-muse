@@ -1,49 +1,15 @@
 node_modules/
 dist/
-.env
-.env.*
-.data/
-coverage/
 .build/
-/.claude/worktrees/
-/resources/
-/resource/
-/references/
-/agent-bus/
-/资料/
-*.ipa
-*.dmg
-*.xcresult/
-*.sqlite
-*.sqlite-*
-auth.enc
-auth.key
-*.pem
-*.key
-*.jks
-*.keystore
-*.p12
-*.mobileprovision
-.DS_Store
+.data/
+.cache/
+resources/
+references/
 *.log
-**/xcuserdata/
-**/IDEWorkspaceChecks.plist
-ios/App/Pods/
-ios/App/build/
-android/.gradle/
-android/local.properties
-android/app/build/
-macos/.build/
-windows/**/bin/
-windows/**/obj/
-windows/OpenMuse.App/OpenMuse.ico
+.DS_Store
+axo-rust/target/
+axo-rust/.cache/
+src-tauri/target/
+workspace/
 
-# Device pairing identity written by go-ios (`ios tunnel start`) in its
-# working directory; it holds a private key.
-selfIdentity.plist
-# A separate private repository cloned for local use
-/open-muse-local/
-
-# Local agent instructions
-/AGENTS.local.md
-/CLAUDE.local.md
+.openhands/

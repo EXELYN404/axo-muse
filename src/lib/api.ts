@@ -1,0 +1,125 @@
+import type {
+  BrowserSession,
+  EngineStatus,
+  ExecutionMode,
+  Health,
+  ModeId,
+  ProviderKey,
+  ProjectsResponse,
+  RoutingStrategy,
+  SkillSearch,
+} from "../../shared/types";
+
+export class AxoApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "AxoApiError";
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, init);
+  } catch {
+    throw new AxoApiError("Axo engine is unreachable", 0);
+  }
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    const gateway = response.status >= 500 || response.status === 404;
+    throw new AxoApiError(
+      detail.trim().slice(0, 240) ||
+        (gateway
+          ? "Axo engine is unreachable. Start it with ./dev-all.sh."
+          : `Request failed with status ${response.status}`),
+      response.status,
+    );
+  }
+  return (await response.json()) as T;
+}
+
+const post = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export type ChatRequest = {
+  session_id: string;
+  mode: ModeId;
+  execution: ExecutionMode;
+  strategy: RoutingStrategy;
+  messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
+};
+
+export const api = {
+  health: () => request<Health>("/health"),
+  engineStatus: () => request<EngineStatus>("/api/freellmapi/status"),
+  keys: () => request<{ keys: ProviderKey[] }>("/api/freellmapi/keys"),
+  addKey: (platform: string, key: string, label = "") =>
+    request<{ key: ProviderKey }>(
+      "/api/freellmapi/keys",
+      post({ platform, key, label }),
+    ),
+  removeKey: (id: number) =>
+    request<{ removed: boolean }>(`/api/freellmapi/keys/${id}`, { method: "DELETE" }),
+  setEngine: (mode: "zero-setup" | "full", strategy: RoutingStrategy) =>
+    request<{ mode: string; strategy: string }>(
+      "/api/freellmapi/config",
+      post({ mode, strategy }),
+    ),
+  setExecution: (execution: ExecutionMode) =>
+    request<{ execution: ExecutionMode }>("/api/settings", post({ execution })),
+  skills: (query: string, limit = 8) =>
+    request<SkillSearch>(
+      `/api/skills?q=${encodeURIComponent(query)}&limit=${limit}`,
+    ),
+  projects: () => request<ProjectsResponse>("/api/projects"),
+  openProject: (name: string) =>
+    request<{ name: string; files: ProjectsResponse["projects"][number]["files"] }>(
+      `/api/projects/${encodeURIComponent(name)}`,
+    ),
+  fileText: (path: string) =>
+    request<{ path: string; content: string }>(
+      `/api/files?path=${encodeURIComponent(path)}`,
+    ),
+  fileUrl: (path: string) => `/api/files/manifest?path=${encodeURIComponent(path)}`,
+  downloadFileUrl: (path: string) =>
+    `/api/files/download?path=${encodeURIComponent(path)}`,
+  zipUrl: (name: string) => `/api/files/zip?project=${encodeURIComponent(name)}`,
+  browserOpen: (url: string) =>
+    request<BrowserSession>("/api/browser/open", post({ url })),
+  browserFrame: (id: string, width: number, height: number) =>
+    request<BrowserSession>(
+      `/api/browser/frame?id=${encodeURIComponent(id)}&width=${width}&height=${height}`,
+    ),
+  browserInteract: (
+    id: string,
+    payload: {
+      action: "click" | "type" | "key" | "scroll" | "navigate";
+      x?: number;
+      y?: number;
+      text?: string;
+      url?: string;
+      deltaY?: number;
+      key?: string;
+    },
+  ) => request<BrowserSession>("/api/browser/interact", post({ id, ...payload })),
+  browserHistory: (id: string, direction: "back" | "forward") =>
+    request<BrowserSession>("/api/browser/interact", post({ id, action: direction })),
+  browserClose: (id: string) =>
+    request<{ closed: boolean }>("/api/browser/close", post({ id })),
+  approve: (id: string, approve: boolean) =>
+    request<{ status: string; path?: string; frame?: string }>(
+      `/api/approvals/${encodeURIComponent(id)}`,
+      post({ approve }),
+    ),
+  screenshot: (path: string) =>
+    request<{ path: string; frame: string }>(
+      `/api/verifier/screenshot?path=${encodeURIComponent(path)}`,
+    ),
+  openChat: (body: ChatRequest, signal: AbortSignal) =>
+    fetch("/v1/chat", { ...post(body), signal }),
+};
