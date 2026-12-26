@@ -1,7 +1,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
-import { modeById } from "../lib/modes";
 import { ModePopover } from "./ModePopover";
 
 export function Composer({
@@ -25,13 +24,12 @@ export function Composer({
 }) {
   const [modeOpen, setModeOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const definition = modeById(mode);
 
   useEffect(() => {
     const node = field.current;
     if (!node) return;
-    node.style.height = "auto";
-    node.style.height = `${Math.min(node.scrollHeight, 132)}px`;
+    node.style.height = "0px";
+    node.style.height = `${Math.min(node.scrollHeight, 126)}px`;
   }, [value]);
 
   useEffect(() => {
@@ -39,53 +37,55 @@ export function Composer({
   }, [prefillKey]);
 
   return (
-    <div className="axo-composer-wrap">
-      <div className="axo-composer" data-streaming={streaming}>
+    <div className="chat-input-dock">
+      <form
+        className="chat-composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!streaming) onSend();
+        }}
+      >
+        <ModePopover
+          mode={mode}
+          open={modeOpen}
+          onChange={onModeChange}
+          onOpenChange={setModeOpen}
+        />
         <textarea
           ref={field}
-          className="axo-composer-input"
           rows={1}
           value={value}
-          placeholder={`Message Axo · ${definition.label}`}
+          placeholder="Message Axo"
           aria-label="Message Axo"
+          maxLength={16000}
           onChange={(event) => onValueChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               if (!streaming) onSend();
             }
           }}
         />
-        <div className="axo-composer-bar">
-          <ModePopover
-            mode={mode}
-            open={modeOpen}
-            onChange={onModeChange}
-            onOpenChange={setModeOpen}
-          />
-          <span className="axo-composer-spacer" />
-          {streaming ? (
-            <button
-              type="button"
-              className="axo-send axo-send-stop"
-              aria-label="Stop generating"
-              onClick={onStop}
-            >
-              <Square size={14} fill="currentColor" strokeWidth={0} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="axo-send"
-              aria-label="Send message"
-              disabled={!value.trim()}
-              onClick={onSend}
-            >
-              <ArrowUp size={18} strokeWidth={2.4} />
-            </button>
-          )}
-        </div>
-      </div>
+        {streaming ? (
+          <button
+            type="button"
+            className="composer-action composer-send"
+            aria-label="Stop generating"
+            onClick={onStop}
+          >
+            <Square size={14} fill="currentColor" strokeWidth={0} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="composer-action composer-send"
+            aria-label="Send message"
+            disabled={!value.trim()}
+          >
+            <ArrowUp size={20} strokeWidth={2.6} />
+          </button>
+        )}
+      </form>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import {
+  ChevronUp,
   Code2,
   FileText,
   MessageCircle,
   Presentation,
   Table2,
   Telescope,
-  ChevronUp,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ModeId } from "../../shared/types";
@@ -61,11 +61,11 @@ export function ModePopover({
         aria-label={`Mode: ${active.label}`}
         onClick={() => onOpenChange(!open)}
       >
-        <ActiveIcon size={15} strokeWidth={1.9} />
+        <ActiveIcon size={14} strokeWidth={2} />
         <span>{active.label}</span>
         <ChevronUp
-          size={13}
-          strokeWidth={2}
+          size={12}
+          strokeWidth={2.2}
           className="axo-mode-chevron"
           data-open={open}
         />
@@ -82,13 +82,14 @@ export function ModePopover({
                 role="menuitemradio"
                 aria-checked={item.id === mode}
                 className="axo-mode-item"
+                data-active={item.id === mode}
                 onClick={() => {
                   onChange(item.id);
                   onOpenChange(false);
                 }}
               >
                 <span className="axo-mode-icon">
-                  <Icon size={16} strokeWidth={1.8} />
+                  <Icon size={16} strokeWidth={1.9} />
                 </span>
                 <span className="axo-mode-copy">
                   <strong>{item.label}</strong>

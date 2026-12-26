@@ -1,31 +1,18 @@
-import { PanelLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ModeId, Session } from "../shared/types";
 import { BottomNav, TABS, type TabId } from "./components/BottomNav";
 import { HistoryDrawer } from "./components/HistoryDrawer";
-import { AxoMark } from "./components/Mascot";
+import { CompanionAvatar } from "./components/Mascot";
 import { api } from "./lib/api";
 import { deleteSession, listSessions } from "./lib/history";
-import {
-  applyTheme,
-  readSettings,
-  writeSettings,
-  type Settings,
-} from "./lib/settings";
+import { applyTheme, readSettings, writeSettings, type Settings } from "./lib/settings";
 import { AboutPage } from "./pages/AboutPage";
 import { BrowserPage } from "./pages/BrowserPage";
 import { ChatPage } from "./pages/ChatPage";
 import { GoalsPage } from "./pages/GoalsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SettingsPage } from "./pages/SettingsPage";
-
-const SUBTITLES: Record<TabId, string> = {
-  chat: "Personal agent",
-  projects: "Workspace",
-  browser: "Live web",
-  goals: "Outcomes",
-  settings: "Device & engine",
-};
 
 function readRoute(): TabId {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -108,42 +95,52 @@ export default function App() {
     [go],
   );
 
-  const title = about ? "About" : TABS.find((item) => item.id === tab)?.label ?? "Axo";
+  const chatVisible = tab === "chat" && !about;
 
   return (
-    <div className="axo-app">
-      <header className="axo-header">
-        <button
-          type="button"
-          className="axo-icon-btn"
-          aria-label="Open chat history"
-          onClick={() => setDrawer(true)}
-        >
-          <PanelLeft size={18} strokeWidth={1.8} />
-        </button>
-        <span className="axo-mark" aria-hidden="true">
-          <AxoMark size={16} />
-        </span>
-        <div className="axo-header-title">
-          <strong>{title}</strong>
-          <span>{about ? "Exelyn Research" : SUBTITLES[tab]}</span>
-        </div>
-        <span className="axo-header-spacer" />
-        {tab === "chat" && !about ? (
+    <div className="companion-shell muse-shell axo-app">
+      <main className={`companion-main axo-main ${chatVisible ? "chat-page" : "content-page"}`}>
+        <header className="companion-header axo-header">
           <button
             type="button"
-            className="axo-icon-btn"
-            aria-label="New chat"
-            onClick={startNewChat}
+            className="glass-button header-left"
+            aria-label="Open chat history"
+            onClick={() => setDrawer(true)}
           >
-            <Plus size={18} strokeWidth={1.9} />
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 8h18M3 16h18"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
-        ) : null}
-      </header>
+          <button
+            type="button"
+            className="companion-status"
+            aria-label="About Axo by Exelyn Research"
+            onClick={() => setAbout(true)}
+          >
+            <CompanionAvatar alive />
+            <span className="companion-name">
+              <span className="companion-name-text">Axo</span>
+            </span>
+          </button>
+          {chatVisible ? (
+            <button
+              type="button"
+              className="glass-button header-right"
+              aria-label="New chat"
+              onClick={startNewChat}
+            >
+              <Plus size={20} strokeWidth={2} />
+            </button>
+          ) : null}
+        </header>
 
-      <main className="axo-main">
         {about ? (
-          <div className="axo-scroll">
+          <div className="axo-scroll companion-content">
             <AboutPage onBack={() => setAbout(false)} />
           </div>
         ) : tab === "chat" ? (
@@ -155,11 +152,11 @@ export default function App() {
             initialSessionId={sessionId}
             composeSeed={seed}
             onComposeSeed={() => setSeed(null)}
-            onOpenHistory={() => setDrawer(true)}
+            onSessionChange={setSessionId}
             onSessionsChanged={() => void refreshSessions()}
           />
         ) : (
-          <div className="axo-scroll">
+          <div className="axo-scroll companion-content">
             {tab === "projects" ? <ProjectsPage /> : null}
             {tab === "browser" ? <BrowserPage onUseInChat={useInChat} /> : null}
             {tab === "goals" ? <GoalsPage /> : null}

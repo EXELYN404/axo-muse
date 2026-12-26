@@ -32,8 +32,6 @@ const KIND_LABELS: Record<ProjectFile["kind"], string> = {
   other: "File",
 };
 
-const folderName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
-
 const size = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -55,8 +53,18 @@ export function ProjectsPage() {
     setState({ status: "loading" });
     try {
       const { root, projects } = await api.projects();
-      setState({ status: "ready", root, projects });
-      setActive((current) => current ?? projects[0]?.name ?? null);
+      // Hide dot folders such as .browser-profile and .git, and only list
+      // visible files inside each project.
+      const visible = projects
+        .filter((item) => item.name && !item.name.startsWith("."))
+        .map((item) => ({
+          ...item,
+          files: item.files.filter(
+            (file) => !file.path.split("/").some((part) => part.startsWith(".")),
+          ),
+        }));
+      setState({ status: "ready", root, projects: visible });
+      setActive((current) => current ?? visible[0]?.name ?? null);
     } catch (error) {
       setState({ status: "error", message: (error as Error).message });
     }
@@ -242,9 +250,6 @@ export function ProjectsPage() {
               ) : null}
             </div>
           ) : null}
-          <p className="axo-projects-root" title={state.root}>
-            {folderName(state.root)} · one workspace per device
-          </p>
         </>
       )}
     </section>

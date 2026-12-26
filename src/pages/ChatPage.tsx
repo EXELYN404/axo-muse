@@ -1,12 +1,6 @@
-import { ArrowUpRight, PanelLeft, Plus } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  ApprovalRequest,
-  ChatMessage,
-  ModeId,
-  Session,
-  ToolEvent,
-} from "../../shared/types";
+import type { ApprovalRequest, ChatMessage, ModeId, Session, ToolEvent } from "../../shared/types";
 import { Composer } from "../components/Composer";
 import { MascotHome } from "../components/Mascot";
 import { MessageList } from "../components/MessageList";
@@ -44,7 +38,7 @@ export function ChatPage({
   initialSessionId,
   composeSeed,
   onComposeSeed,
-  onOpenHistory,
+  onSessionChange,
   onSessionsChanged,
 }: {
   settings: Settings;
@@ -53,7 +47,8 @@ export function ChatPage({
   initialSessionId: string | null;
   composeSeed: string | null;
   onComposeSeed: () => void;
-  onOpenHistory: () => void;
+  onSessionChange?: (id: string | null) => void;
+  onOpenHistory?: () => void;
   onSessionsChanged: () => void;
 }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -62,31 +57,15 @@ export function ChatPage({
   const [streaming, setStreaming] = useState(false);
   const [seedKey, setSeedKey] = useState(0);
   const appliedSeed = useRef<string | null>(null);
-  const [engine, setEngine] = useState<"ready" | "offline" | "checking">("checking");
   const scroller = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
   const streamingId = useRef<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    const check = async () => {
-      try {
-        const health = await api.health();
-        if (!cancelled) setEngine(health.ok ? "ready" : "offline");
-      } catch {
-        if (!cancelled) setEngine("offline");
-      }
-    };
-    void check();
-    const timer = window.setInterval(check, 20000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  useEffect(() => {
     if (!initialSessionId) return;
+    // A freshly created session is already live in this view; do not reload
+    // it from IndexedDB and wipe the reply that is streaming in.
+    if (session?.id === initialSessionId) return;
     let cancelled = false;
     void (async () => {
       const all = await listSessions();
@@ -101,7 +80,7 @@ export function ChatPage({
     return () => {
       cancelled = true;
     };
-  }, [initialSessionId, onModeChange]);
+  }, [initialSessionId, onModeChange, session?.id]);
 
   useEffect(() => {
     if (!composeSeed || appliedSeed.current === composeSeed) return;
@@ -113,20 +92,15 @@ export function ChatPage({
 
   useEffect(() => {
     const node = scroller.current;
-    if (!node) return;
+    if (!node || messages.length === 0) return;
     node.scrollTo({ top: node.scrollHeight, behavior: streaming ? "auto" : "smooth" });
   }, [messages, streaming]);
 
-  const patchMessage = useCallback(
-    (id: string, patch: Partial<ChatMessage>) => {
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === id ? { ...message, ...patch } : message,
-        ),
-      );
-    },
-    [],
-  );
+  const patchMessage = useCallback((id: string, patch: Partial<ChatMessage>) => {
+    setMessages((current) =>
+      current.map((message) => (message.id === id ? { ...message, ...patch } : message)),
+    );
+  }, []);
 
   const stop = useCallback(() => {
     abort.current?.abort();
@@ -160,6 +134,7 @@ export function ChatPage({
       if (!current) {
         current = await createSession(mode, titleFor(text));
         setSession(current);
+        onSessionChange?.(current.id);
       }
       const userMessage = newMessage(current.id, "user", mode, text);
       const assistantMessage = {
@@ -204,15 +179,13 @@ export function ChatPage({
         } else {
           for await (const event of readSSE(response, controller.signal)) {
             if (event.event === "meta") {
-              const meta = JSON.parse(event.data) as {
-                provider?: string;
-                model?: string;
-              };
+              const meta = JSON.parse(event.data) as { provider?: string; model?: string };
               provider = meta.provider;
               model = meta.model;
               patchMessage(assistantMessage.id, { provider, model });
             } else if (event.event === "delta") {
               const delta = JSON.parse(event.data) as { text?: string };
+              // One accumulated string, replaced into the same bubble.
               content = appendDelta(content, delta.text ?? "");
               patchMessage(assistantMessage.id, { content });
             } else if (event.event === "tool") {
@@ -225,7 +198,9 @@ export function ChatPage({
               approval = JSON.parse(event.data) as ApprovalRequest;
               patchMessage(assistantMessage.id, { approval });
             } else if (event.event === "artifact") {
-              artifacts.push(JSON.parse(event.data) as NonNullable<ChatMessage["artifacts"]>[number]);
+              artifacts.push(
+                JSON.parse(event.data) as NonNullable<ChatMessage["artifacts"]>[number],
+              );
               patchMessage(assistantMessage.id, { artifacts: [...artifacts] });
             } else if (event.event === "error") {
               const detail = JSON.parse(event.data) as { message?: string };
@@ -244,6 +219,9 @@ export function ChatPage({
         abort.current = null;
         setStreaming(false);
         streamingId.current = null;
+        if (!content && !failure && !controller.signal.aborted) {
+          failure = "Axo returned an empty reply.";
+        }
         const finished: ChatMessage = {
           ...assistantMessage,
           content,
@@ -256,9 +234,7 @@ export function ChatPage({
           error: failure,
         };
         setMessages((existing) =>
-          existing.map((message) =>
-            message.id === assistantMessage.id ? finished : message,
-          ),
+          existing.map((message) => (message.id === assistantMessage.id ? finished : message)),
         );
         if (finished.content || finished.error) await saveMessage(finished);
         await updateSession(current.id, {
@@ -280,6 +256,7 @@ export function ChatPage({
       patchMessage,
       onSessionsChanged,
       session,
+      onSessionChange,
       settings.execution,
       settings.strategy,
       streaming,
@@ -291,50 +268,48 @@ export function ChatPage({
     setSession(null);
     setMessages([]);
     setInput("");
-  }, [stop]);
+    onSessionChange?.(null);
+  }, [onSessionChange, stop]);
 
-  const decide = useCallback(
-    async (id: string, approve: boolean) => {
-      let result: { status: string; frame?: string } | null = null;
-      try {
-        result = await api.approve(id, approve);
-      } catch {
-        result = null;
-      }
-      setMessages((current) =>
-        current.map((message) =>
-          message.approval?.id === id
-            ? {
-                ...message,
-                approval: {
-                  ...message.approval,
-                  status:
-                    result?.status === "approved"
-                      ? "approved"
-                      : result?.status === "denied"
-                        ? "denied"
-                        : approve
-                          ? "approved"
-                          : "denied",
-                },
-                artifacts: result?.frame
-                  ? [
-                      ...(message.artifacts ?? []),
-                      {
-                        path: "",
-                        title: "Workspace preview",
-                        kind: "html",
-                        frame: result.frame,
-                      },
-                    ]
-                  : message.artifacts,
-              }
-            : message,
-        ),
-      );
-    },
-    [],
-  );
+  const decide = useCallback(async (id: string, approve: boolean) => {
+    let result: { status: string; frame?: string } | null = null;
+    try {
+      result = await api.approve(id, approve);
+    } catch {
+      result = null;
+    }
+    setMessages((current) =>
+      current.map((message) =>
+        message.approval?.id === id
+          ? {
+              ...message,
+              approval: {
+                ...message.approval,
+                status:
+                  result?.status === "approved"
+                    ? "approved"
+                    : result?.status === "denied"
+                      ? "denied"
+                      : approve
+                        ? "approved"
+                        : "denied",
+              },
+              artifacts: result?.frame
+                ? [
+                    ...(message.artifacts ?? []),
+                    {
+                      path: "",
+                      title: "Workspace preview",
+                      kind: "html",
+                      frame: result.frame,
+                    },
+                  ]
+                : message.artifacts,
+            }
+          : message,
+      ),
+    );
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -351,9 +326,9 @@ export function ChatPage({
 
   return (
     <section className="axo-chat">
-      <div className="axo-chat-scroll axo-scroll" ref={scroller}>
+      <div className="chat-timeline axo-chat-scroll" ref={scroller}>
         {empty ? (
-          <>
+          <div className="axo-chat-empty">
             <MascotHome greeting={greeting()} />
             <div className="axo-suggestions">
               {SUGGESTIONS.map((suggestion) => (
@@ -364,11 +339,11 @@ export function ChatPage({
                   onClick={() => void send(suggestion)}
                 >
                   <span>{suggestion}</span>
-                  <ArrowUpRight size={14} strokeWidth={1.8} />
+                  <ArrowUpRight size={16} strokeWidth={1.8} />
                 </button>
               ))}
             </div>
-          </>
+          </div>
         ) : (
           <MessageList messages={messages} onDecide={decide} />
         )}
@@ -383,25 +358,6 @@ export function ChatPage({
         streaming={streaming}
         prefillKey={seedKey}
       />
-      {empty ? (
-        <div className="axo-chat-hint">
-          <button type="button" onClick={onOpenHistory}>
-            <PanelLeft size={13} strokeWidth={1.8} />
-            History
-          </button>
-          <span className="axo-pill axo-pill-live" data-state={engine}>
-            {engine === "ready"
-              ? "Zero-setup ready"
-              : engine === "offline"
-                ? "Engine offline"
-                : "Connecting"}
-          </span>
-          <button type="button" onClick={startNew}>
-            <Plus size={13} strokeWidth={1.9} />
-            New
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }

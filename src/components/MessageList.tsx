@@ -1,9 +1,9 @@
+import { Bubble } from "@ant-design/x";
 import { TriangleAlert } from "lucide-react";
 import type { ChatMessage } from "../../shared/types";
 import { ApprovalCard } from "./ApprovalCard";
 import { ArtifactScreenshotCard } from "./ArtifactScreenshotCard";
 import { Markdown } from "./Markdown";
-import { AxoMark } from "./Mascot";
 import { ToolLog } from "./ToolLog";
 
 export function MessageList({
@@ -18,32 +18,63 @@ export function MessageList({
       {messages.map((message) =>
         message.role === "user" ? (
           <div key={message.id} className="axo-msg axo-msg-user">
-            <div className="axo-bubble">{message.content}</div>
+            <Bubble
+              placement="end"
+              variant="borderless"
+              rootClassName="axo-bubble-row"
+              content={message.content}
+              contentRender={(content) => (
+                <span className="axo-user-text">{String(content)}</span>
+              )}
+              styles={{
+                content: {
+                  background: "var(--user-bubble)",
+                  color: "#FFFFFF",
+                  borderRadius: "22px",
+                  padding: "11px 16px",
+                  maxWidth: "87%",
+                  fontSize: "16px",
+                  lineHeight: "1.45",
+                  boxShadow: "none",
+                },
+              }}
+            />
           </div>
         ) : (
           <article key={message.id} className="axo-msg axo-msg-assistant">
-            <header className="axo-msg-head">
-              <span className="axo-avatar">
-                <AxoMark size={14} />
-              </span>
-              <strong>Axo</strong>
-              {message.model ? (
-                <span className="axo-msg-model" title={message.provider}>
-                  {message.model}
-                </span>
-              ) : null}
-            </header>
             {message.tools?.length ? <ToolLog tools={message.tools} /> : null}
-            {message.content ? <Markdown>{message.content}</Markdown> : null}
-            {message.streaming && !message.content ? (
-              <div className="axo-typing" aria-label="Axo is thinking">
-                <span />
-                <span />
-                <span />
-              </div>
+            {message.content ? (
+              <Bubble
+                placement="start"
+                variant="borderless"
+                rootClassName="axo-bubble-row"
+                streaming={Boolean(message.streaming)}
+                content={message.content}
+                contentRender={(content) => (
+                  <Markdown streaming={Boolean(message.streaming)}>
+                    {String(content)}
+                  </Markdown>
+                )}
+                styles={{
+                  content: {
+                    background: "var(--chat-gray)",
+                    color: "var(--ink)",
+                    borderRadius: "22px",
+                    padding: "11px 16px",
+                    maxWidth: "94%",
+                    fontSize: "16px",
+                    lineHeight: "1.5",
+                    boxShadow: "none",
+                  },
+                }}
+              />
             ) : null}
-            {message.streaming && message.content ? (
-              <span className="axo-caret" aria-hidden="true" />
+            {message.streaming && !message.content ? (
+              <div className="chat-typing" role="status" aria-label="Axo is thinking">
+                <i />
+                <i />
+                <i />
+              </div>
             ) : null}
             {message.approval ? (
               <ApprovalCard approval={message.approval} onDecide={onDecide} />

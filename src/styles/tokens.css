@@ -1,99 +1,74 @@
+/* Axo keeps the original open-muse palette and glass language, driven by two
+   explicit themes so the in-app Dark/Light switch always matches. */
 :root {
-  color-scheme: dark;
-  --font-sans:
-    "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-
-  --bg: #09090b;
-  --bg-glow: radial-gradient(
-    120% 80% at 50% -10%,
-    rgba(56, 189, 248, 0.09) 0%,
-    rgba(56, 189, 248, 0) 62%
-  );
-  --surface-solid: #131316;
-  --surface: rgba(24, 24, 27, 0.72);
-  --surface-2: rgba(39, 39, 42, 0.55);
-  --surface-3: rgba(63, 63, 70, 0.45);
-  --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
-  --glass-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-  --hairline: rgba(255, 255, 255, 0.07);
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
-
-  --text: #fafafa;
-  --text-soft: #e4e4e7;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-
-  --accent: #38bdf8;
-  --accent-strong: #0ea5e9;
-  --accent-soft: rgba(56, 189, 248, 0.14);
-  --accent-line: rgba(56, 189, 248, 0.38);
-  --on-accent: #04121b;
-
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --warn: #fbbf24;
-  --ok: #6ee7b7;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 16px 34px -22px rgba(0, 0, 0, 0.9), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 34px 70px -34px rgba(0, 0, 0, 0.9), 0 6px 18px rgba(0, 0, 0, 0.35);
-
-  --r-xs: 8px;
-  --r-sm: 12px;
-  --r-md: 16px;
-  --r-lg: 22px;
-  --r-xl: 28px;
-  --r-pill: 999px;
-
-  --nav-h: 62px;
-  --header-h: 58px;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
-
-  --spring: cubic-bezier(0.22, 1.08, 0.36, 1);
-  --ease-out: cubic-bezier(0.22, 0.9, 0.24, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "DM Sans", sans-serif;
+  color-scheme: light;
+  --bg: #fcfcfc;
+  --chat-paper: #fcfcfc;
+  --chat-gray: #eaeaeb;
+  --chat-blue: #c9e5ff;
+  --user-bubble: #0a66d8;
+  --ink: #161618;
+  --ink-soft: #3c3c42;
+  --muted: #737377;
+  --line: #e4e4e7;
+  --line-soft: rgb(0 0 0 / 8%);
+  --surface: #ffffff;
+  --surface-2: #f0f0f3;
+  --surface-glass: rgb(247 247 247 / 82%);
+  --glass-border: #ececec;
+  --glass-inset: rgb(255 255 255 / 92%);
+  --glass-shadow: 0 4px 18px rgb(0 0 0 / 4%);
+  --popover-bg: rgb(252 252 252 / 92%);
+  --popover-ring: rgb(255 255 255 / 70%);
+  --popover-shadow: 0 14px 48px rgb(0 0 0 / 16%);
+  --card-bg: #ffffff;
+  --card-shadow: 0 4px 22px rgb(17 17 20 / 7%);
+  --selection-bg: #e8e8e8;
+  --segment-active: #ffffff;
+  --accent: #0064d4;
+  --accent-soft: #eaf2ff;
+  --accent-ink: #ffffff;
+  --code-bg: #ffffff;
+  --code-head-line: rgb(0 0 0 / 12%);
+  --scrim: rgb(0 0 0 / 28%);
+  --drawer-bg: #fcfcfc;
+  --danger: #c93c3c;
+  --tab-bottom: max(20px, calc(env(safe-area-inset-bottom) - 13px));
 }
 
-[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f6f5f0;
-  --bg-glow: radial-gradient(
-    120% 80% at 50% -10%,
-    rgba(2, 132, 199, 0.08) 0%,
-    rgba(2, 132, 199, 0) 60%
-  );
-  --surface-solid: #ffffff;
-  --surface: rgba(255, 255, 255, 0.78);
-  --surface-2: rgba(24, 24, 27, 0.045);
-  --surface-3: rgba(24, 24, 27, 0.08);
-  --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.7));
-  --glass-strong: linear-gradient(180deg, #ffffff, rgba(255, 255, 255, 0.86));
-  --hairline: rgba(24, 24, 27, 0.06);
-  --border: rgba(24, 24, 27, 0.09);
-  --border-strong: rgba(24, 24, 27, 0.17);
-
-  --text: #18181b;
-  --text-soft: #27272a;
-  --muted: #5c5c66;
-  --faint: #8b8b94;
-
-  --accent: #0284c7;
-  --accent-strong: #0369a1;
-  --accent-soft: rgba(2, 132, 199, 0.1);
-  --accent-line: rgba(2, 132, 199, 0.3);
-  --on-accent: #ffffff;
-
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.08);
-  --warn: #b45309;
-  --ok: #0f766e;
-
-  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.06);
-  --shadow-md: 0 14px 30px -20px rgba(24, 24, 27, 0.35), 0 1px 3px rgba(24, 24, 27, 0.06);
-  --shadow-lg: 0 30px 60px -30px rgba(24, 24, 27, 0.35), 0 4px 12px rgba(24, 24, 27, 0.08);
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --chat-paper: #000000;
+  --chat-gray: #1f1f1f;
+  --chat-blue: #0b4f8a;
+  --user-bubble: #0b5cad;
+  --ink: #ffffff;
+  --ink-soft: #d6d6db;
+  --muted: #98989f;
+  --line: #38383a;
+  --line-soft: rgb(255 255 255 / 10%);
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --surface-glass: rgb(44 44 46 / 82%);
+  --glass-border: #38383a;
+  --glass-inset: rgb(255 255 255 / 6%);
+  --glass-shadow: 0 4px 18px rgb(0 0 0 / 12%);
+  --popover-bg: rgb(44 44 46 / 92%);
+  --popover-ring: rgb(255 255 255 / 8%);
+  --popover-shadow: 0 14px 48px rgb(0 0 0 / 50%);
+  --card-bg: #1c1c1e;
+  --card-shadow: 0 8px 30px rgb(0 0 0 / 32%);
+  --selection-bg: #3a3a3c;
+  --segment-active: #48484a;
+  --accent: #4aa3ff;
+  --accent-soft: rgb(74 163 255 / 16%);
+  --accent-ink: #06121f;
+  --code-bg: #1c1c1e;
+  --code-head-line: rgb(255 255 255 / 14%);
+  --scrim: rgb(0 0 0 / 55%);
+  --drawer-bg: #000000;
+  --danger: #ff6b6b;
 }

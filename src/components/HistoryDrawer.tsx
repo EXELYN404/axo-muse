@@ -1,7 +1,7 @@
-import { MessageSquarePlus, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { MessageSquarePlus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "../../shared/types";
-import { AxoMark } from "./Mascot";
+import { CompanionAvatar } from "./Mascot";
 
 const EDGE = 26;
 
@@ -44,6 +44,7 @@ export function HistoryDrawer({
   onDelete: (id: string) => void;
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [drag, setDrag] = useState(0);
   const gesture = useRef<{ startX: number; active: boolean }>({
     startX: 0,
@@ -65,8 +66,16 @@ export function HistoryDrawer({
     return () => window.clearTimeout(timer);
   }, [confirming]);
 
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    if (!needle) return sessions;
+    return sessions.filter((session) =>
+      `${session.title} ${session.preview}`.toLocaleLowerCase().includes(needle),
+    );
+  }, [sessions, query]);
+
   const groups: Array<{ label: string; items: Session[] }> = [];
-  for (const session of sessions) {
+  for (const session of filtered) {
     const label = groupLabel(session.updatedAt);
     const group = groups.find((item) => item.label === label);
     if (group) group.items.push(session);
@@ -107,20 +116,16 @@ export function HistoryDrawer({
           onClick={onClose}
         />
         <aside
-          className="axo-drawer"
+          className="axo-drawer sidebar-panel"
           role="dialog"
           aria-modal={open}
           aria-label="Chat history"
           aria-hidden={!open}
-          style={
-            open
-              ? undefined
-              : { transform: `translate3d(calc(-100% + ${drag}px), 0, 0)` }
-          }
+          style={open ? undefined : { transform: `translate3d(calc(-100% + ${drag}px), 0, 0)` }}
         >
           <header className="axo-drawer-head">
-            <span className="axo-mark">
-              <AxoMark size={17} />
+            <span className="axo-drawer-avatar">
+              <CompanionAvatar />
             </span>
             <div className="axo-drawer-brand">
               <strong>Axo</strong>
@@ -128,25 +133,35 @@ export function HistoryDrawer({
             </div>
             <button
               type="button"
-              className="axo-icon-btn"
+              className="glass-button"
               aria-label="Close history"
               onClick={onClose}
             >
-              <X size={17} />
+              <X size={18} strokeWidth={2} />
             </button>
           </header>
 
+          <label className="sidebar-search axo-drawer-search">
+            <Search size={17} />
+            <input
+              value={query}
+              aria-label="Search conversations"
+              placeholder="Search"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+
           <button type="button" className="axo-new-chat" onClick={onNew}>
-            <MessageSquarePlus size={16} strokeWidth={1.9} />
+            <MessageSquarePlus size={17} strokeWidth={1.9} />
             New chat
-            <kbd>⌘N</kbd>
           </button>
 
           <div className="axo-drawer-list">
-            {sessions.length === 0 ? (
+            {filtered.length === 0 ? (
               <p className="axo-drawer-empty">
-                Conversations you start appear here. They stay on this device, no
-                sign-in needed.
+                {query
+                  ? "No matching chats."
+                  : "Conversations you start appear here. They stay on this device."}
               </p>
             ) : (
               groups.map((group) => (
@@ -155,7 +170,7 @@ export function HistoryDrawer({
                   {group.items.map((session) => (
                     <div
                       key={session.id}
-                      className="axo-history-row"
+                      className="axo-history-row side-chat-row"
                       data-active={session.id === activeId}
                     >
                       <button
@@ -203,8 +218,7 @@ export function HistoryDrawer({
           </div>
 
           <footer className="axo-drawer-foot">
-            <span className="axo-pill axo-pill-live">Local history</span>
-            <p>Stored on this device · never uploaded</p>
+            <span>Stored on this device</span>
           </footer>
         </aside>
       </div>

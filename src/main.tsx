@@ -5,6 +5,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { applyTheme, readSettings } from "./lib/settings";
+import "./motion.css";
+import "./companion-avatar.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/chat.css";

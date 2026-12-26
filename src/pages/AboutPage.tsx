@@ -1,7 +1,7 @@
 import { ArrowLeft, ExternalLink, Github } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Health } from "../../shared/types";
-import { AxoMark } from "../components/Mascot";
+import { CompanionAvatar } from "../components/Mascot";
 import { api } from "../lib/api";
 import { APP_VERSION, RELEASES_URL } from "../lib/version";
 
@@ -25,12 +25,12 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
     <section className="axo-page axo-about">
       <button type="button" className="axo-back" onClick={onBack}>
         <ArrowLeft size={16} strokeWidth={2} />
-        Settings
+        Back
       </button>
 
       <div className="axo-about-hero">
-        <span className="axo-about-mark">
-          <AxoMark size={34} />
+        <span className="axo-about-mascot">
+          <CompanionAvatar alive />
         </span>
         <h1>Axo</h1>
         <p>by Exelyn Research</p>
@@ -38,12 +38,12 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
       </div>
 
       <p className="axo-about-copy">
-        Axo is a personal AI agent for chat, documents, research, coding, slides and
-        spreadsheets. It runs on a native Rust engine, keeps your conversation history
-        on your device, and never invents an answer when the model is unavailable.
+        Axo is a personal AI agent for chat, documents, research, coding, slides and spreadsheets.
+        It runs on a native Rust engine, keeps your conversation history on your device, and never
+        invents an answer when the model is unavailable.
       </p>
 
-      <ul className="axo-about-facts">
+      <ul className="axo-about-facts axo-card">
         <li>
           <span>Engine</span>
           <strong>axo-server · Rust</strong>

@@ -1,5 +1,11 @@
-import { FolderClosed, Globe2, MessageCircle, Settings2, Target } from "lucide-react";
 import type { ComponentType } from "react";
+import {
+  BrowserGlyph,
+  ChatGlyph,
+  GoalsGlyph,
+  ProjectsGlyph,
+  SettingsGlyph,
+} from "../TabIcons";
 
 export type TabId = "chat" | "projects" | "browser" | "goals" | "settings";
 
@@ -8,11 +14,11 @@ export const TABS: Array<{
   label: string;
   icon: ComponentType<{ size?: number; strokeWidth?: number }>;
 }> = [
-  { id: "chat", label: "Chat", icon: MessageCircle },
-  { id: "projects", label: "Projects", icon: FolderClosed },
-  { id: "browser", label: "Browser", icon: Globe2 },
-  { id: "goals", label: "Goals", icon: Target },
-  { id: "settings", label: "Settings", icon: Settings2 },
+  { id: "chat", label: "Chat", icon: ChatGlyph },
+  { id: "projects", label: "Projects", icon: ProjectsGlyph },
+  { id: "browser", label: "Browser", icon: BrowserGlyph },
+  { id: "goals", label: "Goals", icon: GoalsGlyph },
+  { id: "settings", label: "Settings", icon: SettingsGlyph },
 ];
 
 export function BottomNav({
@@ -22,17 +28,27 @@ export function BottomNav({
   tab: TabId;
   onSelect: (tab: TabId) => void;
 }) {
+  const index = Math.max(
+    0,
+    TABS.findIndex((item) => item.id === tab),
+  );
   return (
-    <nav className="axo-tabbar" aria-label="Main navigation">
+    <nav
+      className="glass-tab-bar"
+      aria-label="Main navigation"
+      style={{ "--tab-index": index } as React.CSSProperties}
+    >
+      <span className="tab-selection" aria-hidden="true" />
       {TABS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           type="button"
-          className="axo-tab"
+          aria-label={label}
           aria-current={tab === id ? "page" : undefined}
+          className={tab === id ? "selected" : ""}
           onClick={() => onSelect(id)}
         >
-          <Icon size={21} strokeWidth={tab === id ? 2 : 1.7} />
+          <Icon size={26} strokeWidth={2} />
           <span>{label}</span>
         </button>
       ))}
