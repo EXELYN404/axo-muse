@@ -37,14 +37,19 @@ impl Workspace {
         let root = match std::env::var("AXO_WORKSPACE") {
             Ok(value) if !value.trim().is_empty() => PathBuf::from(value),
             _ => PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../..")
+                .join("../../..")
                 .join("workspace"),
         };
-        Self { root }
+        Self::at(root)
     }
 
+    /// Creates the folder when missing and stores its canonical path, so the UI
+    /// never shows `..` segments.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        let _ = fs::create_dir_all(&root);
+        let root = root.canonicalize().unwrap_or(root);
+        Self { root }
     }
 
     pub fn root(&self) -> &Path {

@@ -21,6 +21,19 @@ const matches = (file: ProjectFile, filter: Filter) => {
   return file.kind === "image";
 };
 
+const KIND_LABELS: Record<ProjectFile["kind"], string> = {
+  markdown: "Markdown",
+  html: "HTML",
+  code: "Code",
+  image: "Image",
+  document: "Document",
+  sheet: "Sheet",
+  slides: "Slides",
+  other: "File",
+};
+
+const folderName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
+
 const size = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -181,7 +194,7 @@ export function ProjectsPage() {
                     >
                       <strong>{file.name}</strong>
                       <small>
-                        {file.kind} · {size(file.size)}
+                        {KIND_LABELS[file.kind]} · {size(file.size)}
                       </small>
                     </button>
                     <a
@@ -229,7 +242,9 @@ export function ProjectsPage() {
               ) : null}
             </div>
           ) : null}
-          <p className="axo-projects-root">{state.root}</p>
+          <p className="axo-projects-root" title={state.root}>
+            {folderName(state.root)} · one workspace per device
+          </p>
         </>
       )}
     </section>

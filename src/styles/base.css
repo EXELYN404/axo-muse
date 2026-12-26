@@ -198,6 +198,7 @@ button {
   font-size: 13.5px;
   font-weight: 550;
   letter-spacing: -0.005em;
+  text-decoration: none;
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
@@ -293,8 +294,8 @@ button {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .axo-pill-live[data-state="offline"]::before {

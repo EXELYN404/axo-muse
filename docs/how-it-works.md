@@ -58,7 +58,10 @@ retrieval is automatic.
 Measured latency: selective FTS5 queries over a 200,000-entry synthetic index stay under 10 ms
 (`cargo test -p axo-skill-loader --release -- --ignored`); a query whose terms appear in every
 row ranks the whole index and costs roughly 200 ms at that scale. The shipped index is built
-from the sources above, so its size depends on what those sources publish.
+from the sources above, so its size depends on what those sources publish. A first full crawl
+produced 7,713 unique entries (21 from `anthropics/skills`, 649 from the MCP registry, the rest
+from community repositories and GitHub topics) and answers a selective query in under 1 ms;
+repositories that were renamed or mirrored are collapsed to one entry per skill.
 
 ## Approvals
 

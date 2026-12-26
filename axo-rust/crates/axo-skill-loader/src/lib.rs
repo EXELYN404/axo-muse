@@ -139,6 +139,19 @@ impl Registry {
         .unwrap_or(false)
     }
 
+    /// Collapses rows repeated under a renamed or mirrored source, keeping the
+    /// oldest entry so search does not return the same skill twice.
+    pub fn dedupe(&self) -> usize {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM skills WHERE id NOT IN (
+                 SELECT MIN(id) FROM skills GROUP BY lower(name), lower(summary)
+             )",
+            [],
+        )
+        .unwrap_or(0)
+    }
+
     pub fn set_body(&self, name: &str, source: &str, body: &str) {
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute(

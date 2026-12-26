@@ -40,6 +40,7 @@ export function BrowserPage({
       const opened = await api.browserOpen(target);
       setSession(opened);
       setAddress(opened.url);
+      void refresh(opened.id);
     } catch (caught) {
       setError((caught as Error).message);
     } finally {
@@ -178,7 +179,10 @@ export function BrowserPage({
               onClick={onClickFrame}
               onKeyDown={onKeyDown}
               data-busy={busy}
-              style={{ aspectRatio: `${session.width} / ${session.height}` }}
+              style={{
+                aspectRatio: `${session.width} / ${session.height}`,
+                maxHeight: "60vh",
+              }}
             >
               {session.frame ? (
                 <img src={session.frame} alt={session.title || session.url} />

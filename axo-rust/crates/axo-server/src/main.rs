@@ -24,6 +24,10 @@ async fn main() -> anyhow::Result<()> {
     let data = data_dir();
     let workspace = Workspace::resolve();
     let state = AppState::new(data.clone(), workspace)?;
+    let deduped = state.skills.dedupe();
+    if deduped > 0 {
+        tracing::info!(removed = deduped, "collapsed duplicated skill entries");
+    }
     let health = state.engine.status()?;
     tracing::info!(
         models = health.models,

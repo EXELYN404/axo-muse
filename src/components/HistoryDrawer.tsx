@@ -204,7 +204,7 @@ export function HistoryDrawer({
 
           <footer className="axo-drawer-foot">
             <span className="axo-pill axo-pill-live">Local history</span>
-            <p>Stored in this browser · indexed for instant search</p>
+            <p>Stored on this device · never uploaded</p>
           </footer>
         </aside>
       </div>

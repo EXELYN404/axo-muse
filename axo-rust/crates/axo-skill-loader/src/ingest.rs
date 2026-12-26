@@ -24,11 +24,11 @@ pub const CURATED_SKILL_REPOS: &[(&str, &str)] = &[
     ("anthropics/skills", "main"),
     ("obra/superpowers", "main"),
     ("addyosmani/agent-skills", "main"),
-    ("sickn33/antigravity-awesome-skills", "main"),
-    ("VoltAgent/awesome-agent-skills", "main"),
-    ("Samarth0211/awesome-claude-skills-2026", "main"),
+    ("sickn33/agentic-awesome-skills", "main"),
+    ("VoltAgent/claude-code-skills", "main"),
+    ("Samarth0211/awesome-claude-skills-2026", "master"),
     ("alirezarezvani/claude-skills", "main"),
-    ("ComposioHQ/awesome-claude-skills", "main"),
+    ("ComposioHQ/awesome-claude-skills", "master"),
 ];
 
 pub const SKILL_TOPICS: &[&str] = &["claude-skills", "agent-skills", "mcp-server", "skill-sh"];
@@ -79,22 +79,45 @@ pub fn parse_frontmatter(text: &str) -> (Option<String>, Option<String>) {
     (name, description)
 }
 
-/// Indexes every `SKILL.md` in a repository tree, plus each top-level skill
-/// folder, so the index covers the plugin as well as the individual skill.
-pub async fn ingest_repo(registry: &Registry, repo: &str, branch: &str) -> SourceReport {
-    let client = github_client();
+async fn fetch_tree(client: &Client, repo: &str, branch: &str) -> Result<reqwest::Response, String> {
     let url = format!("https://api.github.com/repos/{repo}/git/trees/{branch}?recursive=1");
     let mut request = client.get(&url);
     if let Some(token) = github_token() {
         request = request.bearer_auth(token);
     }
-    let response = match request.send().await {
+    request.send().await.map_err(|error| format!("request failed: {error}"))
+}
+
+async fn default_branch(client: &Client, repo: &str) -> Option<String> {
+    let mut request = client.get(format!("https://api.github.com/repos/{repo}"));
+    if let Some(token) = github_token() {
+        request = request.bearer_auth(token);
+    }
+    let response = request.send().await.ok()?;
+    let value: serde_json::Value = response.json().await.ok()?;
+    value["default_branch"].as_str().map(str::to_string)
+}
+
+/// Indexes every `SKILL.md` in a repository tree, plus each top-level skill
+/// folder, so the index covers the plugin as well as the individual skill.
+pub async fn ingest_repo(registry: &Registry, repo: &str, branch: &str) -> SourceReport {
+    let client = github_client();
+    let mut response = fetch_tree(&client, repo, branch).await;
+    if !matches!(&response, Ok(tree) if tree.status().is_success()) {
+        // Organisation repos rename and re-branch; follow the default branch.
+        if let Some(default) = default_branch(&client, repo).await {
+            if default != branch {
+                response = fetch_tree(&client, repo, &default).await;
+            }
+        }
+    }
+    let response = match response {
         Ok(response) => response,
         Err(error) => {
             return SourceReport {
                 source: repo.to_string(),
                 added: 0,
-                detail: format!("request failed: {error}"),
+                detail: error,
             }
         }
     };

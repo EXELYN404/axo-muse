@@ -304,7 +304,7 @@
 
 .axo-address-lock {
   flex: none;
-  color: var(--ok);
+  color: var(--text-soft);
 }
 
 .axo-address input {
@@ -331,7 +331,8 @@
 
 .axo-browser-frame {
   position: relative;
-  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -353,7 +354,8 @@
 .axo-browser-frame img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
 }
 
 .axo-browser-placeholder {

@@ -61,6 +61,7 @@ export function ChatPage({
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [seedKey, setSeedKey] = useState(0);
+  const appliedSeed = useRef<string | null>(null);
   const [engine, setEngine] = useState<"ready" | "offline" | "checking">("checking");
   const scroller = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -103,7 +104,8 @@ export function ChatPage({
   }, [initialSessionId, onModeChange]);
 
   useEffect(() => {
-    if (!composeSeed) return;
+    if (!composeSeed || appliedSeed.current === composeSeed) return;
+    appliedSeed.current = composeSeed;
     setInput((current) => (current ? `${current}\n\n${composeSeed}` : composeSeed));
     setSeedKey((key) => key + 1);
     onComposeSeed();

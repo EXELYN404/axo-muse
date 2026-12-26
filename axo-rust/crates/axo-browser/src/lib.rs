@@ -92,6 +92,7 @@ impl BrowserSession {
             "no Chromium binary found; install chromium or set AXO_CHROMIUM",
         )?;
         fs::create_dir_all(profile)?;
+        stop_stale_profile(profile);
         let _ = fs::remove_file(profile.join("DevToolsActivePort"));
         let child = std::process::Command::new(binary)
             .args([
@@ -127,14 +128,20 @@ impl BrowserSession {
         )
         .await?;
 
-        Ok(Self {
+        let session = Self {
             id: uuid_like(),
             cdp,
             child: Mutex::new(Some(child)),
             width: Mutex::new(width),
             height: Mutex::new(height),
             history: Mutex::new((vec![start_url.to_string()], 0)),
-        })
+        };
+        // Headless Chromium may attach the first page target before the start
+        // URL is loaded, so navigate explicitly once the session is wired up.
+        if start_url != "about:blank" {
+            session.navigate(start_url).await?;
+        }
+        Ok(session)
     }
 
     pub async fn state(&self) -> Result<PageState> {
@@ -358,6 +365,28 @@ impl BrowserSession {
             let _ = child.wait();
         }
     }
+}
+
+/// Kills Chromium processes still holding this profile (for example after a
+/// server restart) so the profile lock does not block a new debugging port.
+fn stop_stale_profile(profile: &Path) {
+    let needle = format!("--user-data-dir={}", profile.display());
+    let Ok(entries) = fs::read_dir("/proc") else { return };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|value| value.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(command) = fs::read(entry.path().join("cmdline")) else { continue };
+        let command = String::from_utf8_lossy(&command);
+        if command.contains(&needle) && command.contains("chrom") {
+            let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+        }
+    }
+    std::thread::sleep(Duration::from_millis(500));
 }
 
 fn wait_for_port(profile: &Path) -> Result<u16> {

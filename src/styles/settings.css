@@ -226,8 +226,8 @@
 }
 
 .axo-provider-dot[data-status="ready"] {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .axo-provider-dot[data-status="missing-key"] {
