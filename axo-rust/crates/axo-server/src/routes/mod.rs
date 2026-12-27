@@ -76,6 +76,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/open", post(browser::open))
         .route("/api/browser/interact", post(browser::interact))
         .route("/api/browser/frame", get(browser::frame))
+        .route("/api/browser/text", get(browser::text))
         .route("/api/browser/close", post(browser::close))
         .route("/v1/chat", post(chat::chat))
         .route("/v1/models", get(agent::v1_models))

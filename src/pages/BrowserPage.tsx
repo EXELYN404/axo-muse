@@ -21,6 +21,7 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState(false);
+  const [using, setUsing] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const typed = useRef("https://example.com");
 
@@ -49,14 +50,17 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
       setError(null);
       setUnreachable(false);
       try {
-        const opened = await api.browserOpen(target);
+        // One persistent browser process: an open page navigates in place.
+        const opened = session
+          ? await api.browserInteract(session.id, { action: "navigate", url: target })
+          : await api.browserOpen(target);
         setSession(opened);
         if (isUnreachable(opened)) {
           // Keep what the person typed in the address bar.
           setUnreachable(true);
         } else {
           setAddress(opened.url || target);
-          void refresh(opened.id);
+          if (!session || !opened.frame) void refresh(opened.id);
         }
       } catch (caught) {
         setError((caught as Error).message);
@@ -64,7 +68,7 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
         setBusy(false);
       }
     },
-    [refresh],
+    [refresh, session],
   );
 
   useEffect(() => {
@@ -96,6 +100,52 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
     },
     [session],
   );
+
+  // Wheel and trackpad scrolling go to the real page, like a desktop browser.
+  useEffect(() => {
+    const node = frameRef.current;
+    if (!node || !session || unreachable) return;
+    let pending = 0;
+    let timer = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (!frameRef.current) return;
+      event.preventDefault();
+      const rect = frameRef.current.getBoundingClientRect();
+      const scale = session.height / Math.max(rect.height, 1);
+      pending += event.deltaY * scale;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const deltaY = pending;
+        pending = 0;
+        if (Math.abs(deltaY) > 1) void interact({ action: "scroll", deltaY });
+      }, 90);
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      node.removeEventListener("wheel", onWheel);
+      window.clearTimeout(timer);
+    };
+  }, [interact, session, unreachable]);
+
+  const usePage = useCallback(async () => {
+    if (!session || using) return;
+    setUsing(true);
+    const fallback = `Use this page in your answer: ${session.title ? `${session.title} — ` : ""}${session.url}`;
+    try {
+      const page = await api.browserText(session.id);
+      // Keep the seeded turn compact so keyless providers do not reject it.
+      const text = page.text.trim().slice(0, 2_500);
+      onUseInChat(
+        text
+          ? `Use this page in your answer: ${page.title ? `${page.title} — ` : ""}${page.url}\n\nPage text:\n${text}`
+          : fallback,
+      );
+    } catch {
+      onUseInChat(fallback);
+    } finally {
+      setUsing(false);
+    }
+  }, [onUseInChat, session, using]);
 
   const retry = useCallback(() => {
     const target = typed.current || address;
@@ -242,14 +292,11 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
                 <button
                   type="button"
                   className="axo-use-page"
-                  onClick={() =>
-                    onUseInChat(
-                      `Use this page in your answer: ${session.title ? `${session.title} — ` : ""}${session.url}`,
-                    )
-                  }
+                  disabled={using}
+                  onClick={() => void usePage()}
                 >
                   <MessageSquareQuote size={14} strokeWidth={1.9} />
-                  Use This Page in Chat
+                  {using ? "Reading page…" : "Use This Page in Chat"}
                 </button>
               </div>
             </>

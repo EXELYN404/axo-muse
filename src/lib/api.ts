@@ -1,5 +1,6 @@
 import type {
   BrowserSession,
+  BrowserText,
   EngineStatus,
   ExecutionMode,
   Health,
@@ -109,6 +110,8 @@ export const api = {
   ) => request<BrowserSession>("/api/browser/interact", post({ id, ...payload })),
   browserHistory: (id: string, direction: "back" | "forward") =>
     request<BrowserSession>("/api/browser/interact", post({ id, action: direction })),
+  browserText: (id: string) =>
+    request<BrowserText>(`/api/browser/text?id=${encodeURIComponent(id)}`),
   browserClose: (id: string) =>
     request<{ closed: boolean }>("/api/browser/close", post({ id })),
   approve: (id: string, approve: boolean) =>

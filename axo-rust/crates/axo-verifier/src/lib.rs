@@ -18,7 +18,7 @@ pub fn is_previewable(path: &Path) -> bool {
             .and_then(|extension| extension.to_str())
             .map(|extension| extension.to_ascii_lowercase())
             .as_deref(),
-        Some("html") | Some("htm") | Some("svg")
+        Some("html") | Some("htm") | Some("svg") | Some("pdf")
     )
 }
 
@@ -85,9 +85,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_html_and_svg_are_previewable() {
+    fn only_html_svg_and_pdf_are_previewable() {
         assert!(is_previewable(Path::new("a/index.html")));
         assert!(is_previewable(Path::new("a/diagram.SVG")));
+        assert!(is_previewable(Path::new("a/report.pdf")));
         assert!(!is_previewable(Path::new("a/notes.md")));
         assert!(!is_previewable(Path::new("a/report.docx")));
     }

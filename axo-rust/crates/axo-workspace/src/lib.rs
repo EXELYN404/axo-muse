@@ -141,6 +141,15 @@ impl Workspace {
         Ok(path)
     }
 
+    pub fn write_bytes(&self, relative: &str, bytes: &[u8]) -> Result<PathBuf> {
+        let path = self.safe_path(relative)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
+        Ok(path)
+    }
+
     pub fn zip_project(&self, name: &str) -> Result<Vec<u8>> {
         let project = self.project(name)?;
         let mut buffer = std::io::Cursor::new(Vec::new());

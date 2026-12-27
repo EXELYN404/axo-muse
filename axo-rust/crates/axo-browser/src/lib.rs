@@ -91,10 +91,11 @@ impl BrowserSession {
         let binary = chromium_binary().context(
             "no Chromium binary found; install chromium or set AXO_CHROMIUM",
         )?;
+        let user_agent = browser_user_agent(&binary);
         fs::create_dir_all(profile)?;
         stop_stale_profile(profile);
         let _ = fs::remove_file(profile.join("DevToolsActivePort"));
-        let child = std::process::Command::new(binary)
+        let child = std::process::Command::new(&binary)
             .args([
                 "--headless=new",
                 "--no-sandbox",
@@ -105,6 +106,7 @@ impl BrowserSession {
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-background-networking",
+                "--disable-blink-features=AutomationControlled",
                 "--disable-features=Translate,MediaRouter",
                 "--remote-debugging-address=127.0.0.1",
                 "--remote-debugging-port=0",
@@ -122,6 +124,25 @@ impl BrowserSession {
         let cdp = Cdp::connect(&ws_url).await?;
         cdp.call("Page.enable", json!({})).await?;
         cdp.call("Runtime.enable", json!({})).await?;
+        // Sites such as Stack Overflow and npm block the `HeadlessChrome` token,
+        // so present the same user agent as the installed desktop Chrome.
+        let _ = cdp.call("Network.enable", json!({})).await;
+        let _ = cdp
+            .call(
+                "Network.setUserAgentOverride",
+                json!({
+                    "userAgent": user_agent,
+                    "acceptLanguage": "en-US,en;q=0.9",
+                    "platform": "Linux x86_64"
+                }),
+            )
+            .await;
+        let _ = cdp
+            .call(
+                "Network.setExtraHTTPHeaders",
+                json!({ "headers": { "Accept-Language": "en-US,en;q=0.9" } }),
+            )
+            .await;
         cdp.call(
             "Emulation.setDeviceMetricsOverride",
             json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }),
@@ -134,7 +155,7 @@ impl BrowserSession {
             child: Mutex::new(Some(child)),
             width: Mutex::new(width),
             height: Mutex::new(height),
-            history: Mutex::new((vec![start_url.to_string()], 0)),
+            history: Mutex::new((Vec::new(), 0)),
         };
         // Headless Chromium may attach the first page target before the start
         // URL is loaded, so navigate explicitly once the session is wired up.
@@ -142,6 +163,19 @@ impl BrowserSession {
             session.navigate(start_url).await?;
         }
         Ok(session)
+    }
+
+    /// Plain text of the rendered page, bounded so a chat turn stays small.
+    pub async fn text(&self) -> Result<String> {
+        let value = self
+            .cdp
+            .evaluate(
+                "JSON.stringify({url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').slice(0, 24000)})",
+            )
+            .await?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(value.as_str().unwrap_or("{}")).unwrap_or_default();
+        Ok(parsed["text"].as_str().unwrap_or_default().to_string())
     }
 
     pub async fn state(&self) -> Result<PageState> {
@@ -159,20 +193,24 @@ impl BrowserSession {
     }
 
     pub async fn navigate(&self, url: &str) -> Result<PageState> {
-        let target = normalize_url(url);
-        match target.as_str() {
+        // History tokens are checked before URL normalisation, otherwise
+        // `__back__` becomes `https://__back__` and lands on an error page.
+        match url.trim() {
             "__back__" => return self.back().await,
             "__forward__" => return self.forward().await,
             "__reload__" => return self.reload().await,
             _ => {}
         }
+        let target = normalize_url(url);
+        let previous = self.current_url().await;
         self.cdp
             .call("Page.navigate", json!({ "url": target.clone() }))
             .await?;
-        self.wait_for_load().await;
+        self.wait_for_navigation(&previous).await;
+        self.wait_past_challenge().await;
         {
             let mut history = self.history.lock().unwrap();
-            let index = history.1;
+            let index = history.1.min(history.0.len().saturating_sub(1));
             history.0.truncate(index + 1);
             history.0.push(target);
             history.1 = history.0.len() - 1;
@@ -189,9 +227,7 @@ impl BrowserSession {
             history.1 = history.1.saturating_sub(1);
             history.0[history.1].clone()
         };
-        self.cdp.call("Page.navigate", json!({ "url": target })).await?;
-        self.wait_for_load().await;
-        self.state().await
+        self.load(&target).await
     }
 
     pub async fn forward(&self) -> Result<PageState> {
@@ -203,15 +239,72 @@ impl BrowserSession {
             history.1 = (history.1 + 1).min(history.0.len() - 1);
             history.0[history.1].clone()
         };
-        self.cdp.call("Page.navigate", json!({ "url": target })).await?;
-        self.wait_for_load().await;
-        self.state().await
+        self.load(&target).await
     }
 
     pub async fn reload(&self) -> Result<PageState> {
         self.cdp.call("Page.reload", json!({})).await?;
+        tokio::time::sleep(Duration::from_millis(700)).await;
         self.wait_for_load().await;
+        self.wait_past_challenge().await;
         self.state().await
+    }
+
+    async fn load(&self, target: &str) -> Result<PageState> {
+        let previous = self.current_url().await;
+        self.cdp
+            .call("Page.navigate", json!({ "url": target }))
+            .await?;
+        self.wait_for_navigation(&previous).await;
+        self.wait_past_challenge().await;
+        self.state().await
+    }
+
+    async fn current_url(&self) -> String {
+        self.state()
+            .await
+            .map(|state| state.url)
+            .unwrap_or_default()
+    }
+
+    /// Waits until the new document is the active one. `readyState` alone is
+    /// not enough: right after `Page.navigate` it still describes the old page.
+    async fn wait_for_navigation(&self, previous: &str) {
+        let deadline = Instant::now() + Duration::from_secs(25);
+        let mut error_since: Option<Instant> = None;
+        loop {
+            let ready = self
+                .cdp
+                .evaluate("JSON.stringify({url: location.href, ready: document.readyState})")
+                .await
+                .ok()
+                .and_then(|value| serde_json::from_str::<serde_json::Value>(value.as_str()?).ok());
+            if let Some(value) = ready {
+                let url = value["url"].as_str().unwrap_or_default().to_string();
+                let state = value["ready"].as_str().unwrap_or_default();
+                let error_page = url.starts_with("chrome-error://");
+                if error_page {
+                    if error_since.is_none() {
+                        error_since = Some(Instant::now());
+                    }
+                } else {
+                    error_since = None;
+                }
+                let settled = state == "complete" || state == "interactive";
+                let moved = url != previous;
+                let failed = error_since
+                    .map(|since| since.elapsed() > Duration::from_millis(2500))
+                    .unwrap_or(false);
+                if (settled && moved && !error_page) || failed {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    return;
+                }
+            }
+            if Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(120)).await;
+        }
     }
 
     pub fn can_back(&self) -> bool {
@@ -261,6 +354,22 @@ impl BrowserSession {
                 }
             }
             tokio::time::sleep(Duration::from_millis(120)).await;
+        }
+    }
+
+    /// A bot challenge renders "Just a moment..." while its script runs. Give
+    /// the script a short window to finish before the first frame is taken.
+    async fn wait_past_challenge(&self) {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let Ok(state) = self.state().await else { return };
+            let challenged = state.title.contains("Just a moment")
+                || state.url.contains("__cf_chl")
+                || state.url.starts_with("https://challenges.cloudflare.com");
+            if !challenged || Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
     }
 
@@ -349,7 +458,23 @@ impl BrowserSession {
 
     pub async fn interact(&self, interaction: &Interaction) -> Result<PageState> {
         match interaction.action.as_str() {
-            "click" => self.click(interaction.x, interaction.y).await?,
+            "click" => {
+                let before = self.current_url().await;
+                self.click(interaction.x, interaction.y).await?;
+                let after = self.current_url().await;
+                if after != before {
+                    self.wait_for_navigation(&before).await;
+                    self.wait_past_challenge().await;
+                    let settled = self.current_url().await;
+                    if !settled.is_empty() && settled != before {
+                        let mut history = self.history.lock().unwrap();
+                        let index = history.1.min(history.0.len().saturating_sub(1));
+                        history.0.truncate(index + 1);
+                        history.0.push(settled);
+                        history.1 = history.0.len() - 1;
+                    }
+                }
+            }
             "type" => self.insert_text(interaction.text.as_deref().unwrap_or_default()).await?,
             "key" => self.press_key(interaction.key.as_deref().unwrap_or("Enter")).await?,
             "scroll" => self.scroll(interaction.delta_y.unwrap_or(400.0)).await?,
@@ -365,6 +490,24 @@ impl BrowserSession {
             let _ = child.wait();
         }
     }
+}
+
+/// Reads the installed Chrome version so the user agent matches the binary.
+fn browser_user_agent(binary: &Path) -> String {
+    let major = std::process::Command::new(binary)
+        .arg("--version")
+        .output()
+        .ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+        .and_then(|text| {
+            text.split_whitespace()
+                .find(|part| part.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false))
+                .and_then(|version| version.split('.').next().map(|value| value.to_string()))
+        })
+        .unwrap_or_else(|| "131".to_string());
+    format!(
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
+    )
 }
 
 /// Kills Chromium processes still holding this profile (for example after a
@@ -480,6 +623,16 @@ impl BrowserManager {
 
     pub async fn open(&self, url: &str) -> Result<PageState> {
         let target = normalize_url(url);
+        // One persistent browser: opening another address navigates the live
+        // session instead of spawning a second Chrome on the same profile.
+        let existing = self.sessions.lock().unwrap().values().next().cloned();
+        if let Some(session) = existing {
+            let state = session.navigate(&target).await?;
+            return Ok(PageState {
+                session: session.id.clone(),
+                ..state
+            });
+        }
         let session = Arc::new(
             BrowserSession::launch(&self.profile, &target, self.width, self.height).await?,
         );
@@ -509,6 +662,10 @@ impl BrowserManager {
 
     pub async fn state(&self, id: Option<&str>) -> Result<PageState> {
         self.session(id)?.state().await
+    }
+
+    pub async fn text(&self, id: Option<&str>) -> Result<String> {
+        self.session(id)?.text().await
     }
 
     pub fn browser(&self, id: Option<&str>) -> Result<Arc<BrowserSession>> {

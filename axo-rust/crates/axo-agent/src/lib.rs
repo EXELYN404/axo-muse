@@ -1,6 +1,7 @@
 //! The Axo engine: FreeLLMAPI-style model routing, approvals, and streaming.
 
 pub mod artifact;
+pub mod office;
 pub mod client;
 pub mod crypto;
 pub mod db;
@@ -84,6 +85,8 @@ pub struct ArtifactPayload {
     pub path: String,
     pub title: String,
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -260,7 +263,11 @@ impl Engine {
         }
         let mut first = None;
         for file in files {
-            workspace.write(&file.path, &file.content)?;
+            if let Some(bytes) = crate::office::generate(&file.path, &file.content) {
+                workspace.write_bytes(&file.path, &bytes)?;
+            } else {
+                workspace.write(&file.path, &file.content)?;
+            }
             if first.is_none() {
                 first = Some(file.path);
             }
@@ -384,6 +391,7 @@ impl Engine {
                         model: &route.model_id,
                         messages: &messages,
                         temperature: 0.6,
+                        max_tokens: Some(if mode == "coding" { 8192 } else { 4096 }),
                     },
                     &mut on_delta,
                 )
@@ -501,8 +509,14 @@ impl Engine {
         }
 
         if execution == "auto" {
+            let preview_dir = std::env::temp_dir().join("axo-previews");
             for block in &accepted {
-                if let Err(error) = workspace.write(&block.path, &block.content) {
+                let write_result = if let Some(bytes) = crate::office::generate(&block.path, &block.content) {
+                    workspace.write_bytes(&block.path, &bytes)
+                } else {
+                    workspace.write(&block.path, &block.content)
+                };
+                if let Err(error) = write_result {
                     emit(ChatEvent::Tool {
                         id: format!("write-{}", block.path),
                         name: "workspace".to_string(),
@@ -512,6 +526,16 @@ impl Engine {
                     });
                     continue;
                 }
+                let absolute = workspace.safe_path(&block.path).ok();
+                let frame = absolute.as_ref().and_then(|path| {
+                    axo_verifier::screenshot_data_url(
+                        path,
+                        axo_verifier::DEFAULT_WIDTH,
+                        axo_verifier::DEFAULT_HEIGHT,
+                        &preview_dir,
+                    )
+                    .ok()
+                });
                 emit(ChatEvent::Artifact {
                     artifact: ArtifactPayload {
                         path: block.path.clone(),
@@ -522,6 +546,7 @@ impl Engine {
                             .unwrap_or(&block.path)
                             .to_string(),
                         kind: kind_for(&block.path).to_string(),
+                        frame,
                     },
                 });
             }

@@ -122,6 +122,37 @@ pub async fn close(
     Ok(Json(json!({ "closed": true, "sessions": state.browser.active() })))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct TextQuery {
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
+/// Plain text of the live page, used by "Use This Page in Chat".
+pub async fn text(
+    State(state): State<AppState>,
+    Query(query): Query<TextQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let session = state
+        .browser
+        .browser(query.id.as_deref())
+        .map_err(|error| ApiError::not_found(format!("{error:#}")))?;
+    let page = session
+        .state()
+        .await
+        .map_err(|error| ApiError::internal(format!("{error:#}")))?;
+    let text = session
+        .text()
+        .await
+        .map_err(|error| ApiError::internal(format!("{error:#}")))?;
+    Ok(Json(json!({
+        "id": session.id,
+        "url": page.url,
+        "title": page.title,
+        "text": text
+    })))
+}
+
 /// The exact shape the UI renders: identity, history flags, viewport, and frame.
 async fn payload(state: &AppState, id: &str, with_frame: bool) -> Value {
     let Ok(session) = state.browser.browser(Some(id)) else {

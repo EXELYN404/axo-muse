@@ -18,3 +18,7 @@ aes-gcm.workspace = true
 uuid.workspace = true
 url.workspace = true
 axo-workspace = { path = "../axo-workspace" }
+axo-verifier = { path = "../axo-verifier" }
+office-sdk = { version = "0.7", default-features = false, features = ["report"] }
+quick-xml = "0.43"
+zip.workspace = true

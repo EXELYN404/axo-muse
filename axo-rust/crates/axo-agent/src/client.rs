@@ -22,6 +22,7 @@ pub struct CompletionRequest<'a> {
     pub model: &'a str,
     pub messages: &'a [ChatMessage],
     pub temperature: f32,
+    pub max_tokens: Option<i64>,
 }
 
 pub fn estimate_tokens(text: &str) -> i64 {
@@ -36,12 +37,15 @@ pub async fn stream_completion<F: FnMut(&str)>(
     request: CompletionRequest<'_>,
     mut on_delta: F,
 ) -> Result<CompletionStats> {
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": request.model,
         "messages": request.messages,
         "stream": true,
         "temperature": request.temperature,
     });
+    if let Some(max_tokens) = request.max_tokens {
+        body["max_tokens"] = serde_json::json!(max_tokens);
+    }
 
     let mut builder = client.post(request.base_url).json(&body);
     if let Some(key) = request.api_key {

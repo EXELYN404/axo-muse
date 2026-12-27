@@ -175,4 +175,11 @@ export type BrowserSession = {
   height: number;
 };
 
+export type BrowserText = {
+  id: string;
+  url: string;
+  title: string;
+  text: string;
+};
+
 export type ExecutionMode = "manual" | "normal" | "auto";
