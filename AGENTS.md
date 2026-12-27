@@ -63,8 +63,9 @@ cargo build --release --manifest-path axo-rust/Cargo.toml -p axo-server
   changes, and Reduce Motion turns large movement into a crossfade.
 - Five bottom tabs only: Chat, Projects, Browser, Goals, Settings. The chat history lives in the
   left drawer (edge swipe on mobile, header button on desktop), not in a sixth tab.
-- The cream plush mascot appears on the empty Chat screen only; an active conversation keeps the
-  thread unobstructed.
+- One cream plush mascot at a time: the empty Chat screen shows the large mascot in the middle
+  and hides the header mascot; an active conversation shows only the small header mascot and
+  keeps the thread unobstructed.
 
 ## Safety
 

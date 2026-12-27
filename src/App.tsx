@@ -29,6 +29,7 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [chatKey, setChatKey] = useState(0);
   const [seed, setSeed] = useState<string | null>(null);
+  const [chatEmpty, setChatEmpty] = useState(true);
 
   const refreshSessions = useCallback(async () => {
     setSessions(await listSessions());
@@ -70,6 +71,7 @@ export default function App() {
   const startNewChat = useCallback(() => {
     setSessionId(null);
     setSeed(null);
+    setChatEmpty(true);
     setChatKey((key) => key + 1);
     setDrawer(false);
     go("chat");
@@ -89,6 +91,7 @@ export default function App() {
     (text: string) => {
       setSeed(text);
       setSessionId(null);
+      setChatEmpty(true);
       setChatKey((key) => key + 1);
       go("chat");
     },
@@ -96,6 +99,9 @@ export default function App() {
   );
 
   const chatVisible = tab === "chat" && !about;
+  // One mascot at a time: the empty Chat screen shows the large mascot in the
+  // middle, an active thread shows only the small header mascot.
+  const showHeaderMascot = !chatVisible || !chatEmpty;
 
   return (
     <div className="companion-shell muse-shell axo-app">
@@ -119,10 +125,11 @@ export default function App() {
           <button
             type="button"
             className="companion-status"
+            data-solo={!showHeaderMascot}
             aria-label="About Axo by Exelyn Research"
             onClick={() => setAbout(true)}
           >
-            <CompanionAvatar alive />
+            {showHeaderMascot ? <CompanionAvatar alive /> : null}
             <span className="companion-name">
               <span className="companion-name-text">Axo</span>
             </span>
@@ -154,6 +161,7 @@ export default function App() {
             onComposeSeed={() => setSeed(null)}
             onSessionChange={setSessionId}
             onSessionsChanged={() => void refreshSessions()}
+            onEmptyChange={setChatEmpty}
           />
         ) : (
           <div className="axo-scroll companion-content">

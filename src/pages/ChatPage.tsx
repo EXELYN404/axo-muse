@@ -40,6 +40,7 @@ export function ChatPage({
   onComposeSeed,
   onSessionChange,
   onSessionsChanged,
+  onEmptyChange,
 }: {
   settings: Settings;
   mode: ModeId;
@@ -50,6 +51,7 @@ export function ChatPage({
   onSessionChange?: (id: string | null) => void;
   onOpenHistory?: () => void;
   onSessionsChanged: () => void;
+  onEmptyChange?: (empty: boolean) => void;
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -323,6 +325,10 @@ export function ChatPage({
   }, [startNew]);
 
   const empty = messages.length === 0;
+
+  useEffect(() => {
+    onEmptyChange?.(empty);
+  }, [empty, onEmptyChange]);
 
   return (
     <section className="axo-chat">

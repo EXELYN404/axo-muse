@@ -144,6 +144,15 @@ a {
   transform: translateX(-50%) scale(0.96);
 }
 
+/* Empty Chat hides the header mascot, so the name pill sits alone at the top. */
+.companion-status[data-solo="true"] {
+  top: calc(8px + env(safe-area-inset-top));
+}
+
+.companion-status[data-solo="true"] .companion-name {
+  margin-top: 0;
+}
+
 .companion-name {
   background: var(--surface-glass);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
