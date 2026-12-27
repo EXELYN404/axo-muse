@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MODE_PROGRESS, activityForTool } from "../../shared/companion-activity";
 import type { ApprovalRequest, ChatMessage, ModeId, Session, ToolEvent } from "../../shared/types";
 import { Composer } from "../components/Composer";
 import { MascotHome } from "../components/Mascot";
@@ -14,6 +15,7 @@ import {
   titleFor,
   updateSession,
 } from "../lib/history";
+import { axoPresence, axoProgress } from "../lib/presence";
 import { appendDelta, readSSE } from "../lib/stream";
 import type { Settings } from "../lib/settings";
 
@@ -108,6 +110,7 @@ export function ChatPage({
     abort.current?.abort();
     abort.current = null;
     setStreaming(false);
+    axoPresence.idle();
     const id = streamingId.current;
     if (id) {
       setMessages((current) => {
@@ -150,6 +153,9 @@ export function ChatPage({
       setMessages((existing) => [...existing, userMessage, assistantMessage]);
       streamingId.current = assistantMessage.id;
       setStreaming(true);
+      // The companion puts on headphones and types while the turn runs; the
+      // capsule text follows the newest stream event.
+      axoPresence.working(mode, MODE_PROGRESS[mode].thinking, "thinking");
       await saveMessage(userMessage);
 
       const controller = new AbortController();
@@ -161,6 +167,7 @@ export function ChatPage({
       let approval: ApprovalRequest | undefined;
       const artifacts: ChatMessage["artifacts"] = [];
       let failure: string | undefined;
+      let phase: "thinking" | "working" | "speaking" | "attention" = "thinking";
 
       try {
         const response = await api.openChat(
@@ -190,20 +197,38 @@ export function ChatPage({
               // One accumulated string, replaced into the same bubble.
               content = appendDelta(content, delta.text ?? "");
               patchMessage(assistantMessage.id, { content });
+              if (phase !== "speaking" && phase !== "attention") {
+                phase = "speaking";
+                axoPresence.working(mode, MODE_PROGRESS[mode].writing, "speaking");
+              }
             } else if (event.event === "tool") {
               const tool = JSON.parse(event.data) as ToolEvent;
               const index = tools.findIndex((item) => item.id === tool.id);
               if (index >= 0) tools[index] = tool;
               else tools.push(tool);
               patchMessage(assistantMessage.id, { tools: [...tools] });
+              if (tool.status === "running" && phase !== "attention") {
+                const activity = activityForTool(tool, mode);
+                if (activity.label !== MODE_PROGRESS[mode].thinking || phase === "thinking") {
+                  phase = "working";
+                  axoPresence.working(mode, activity.label, "working");
+                }
+              }
             } else if (event.event === "approval") {
               approval = JSON.parse(event.data) as ApprovalRequest;
               patchMessage(assistantMessage.id, { approval });
+              phase = "attention";
+              axoProgress.report("Review needed", mode);
+              axoPresence.attention(mode, "Review needed");
             } else if (event.event === "artifact") {
               artifacts.push(
                 JSON.parse(event.data) as NonNullable<ChatMessage["artifacts"]>[number],
               );
               patchMessage(assistantMessage.id, { artifacts: [...artifacts] });
+              if (phase !== "attention") {
+                phase = "working";
+                axoProgress.report("Preparing the result…", mode);
+              }
             } else if (event.event === "error") {
               const detail = JSON.parse(event.data) as { message?: string };
               failure = detail.message ?? "Axo could not finish that reply.";
@@ -221,6 +246,7 @@ export function ChatPage({
         abort.current = null;
         setStreaming(false);
         streamingId.current = null;
+        axoPresence.idle();
         if (!content && !failure && !controller.signal.aborted) {
           failure = "Axo returned an empty reply.";
         }
@@ -329,6 +355,8 @@ export function ChatPage({
   useEffect(() => {
     onEmptyChange?.(empty);
   }, [empty, onEmptyChange]);
+
+  useEffect(() => () => axoPresence.idle(), []);
 
   return (
     <section className="axo-chat">

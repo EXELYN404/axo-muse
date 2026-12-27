@@ -144,16 +144,11 @@ a {
   transform: translateX(-50%) scale(0.96);
 }
 
-/* Empty Chat hides the header mascot, so the name pill sits alone at the top. */
-.companion-status[data-solo="true"] {
-  top: calc(8px + env(safe-area-inset-top));
-}
-
-.companion-status[data-solo="true"] .companion-name {
-  margin-top: 0;
-}
-
 .companion-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: min(210px, calc(100vw - 150px));
   background: var(--surface-glass);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
@@ -173,6 +168,37 @@ a {
 
 .companion-name-text {
   display: block;
+}
+
+/* While the companion works, its pill grows a live capsule that names the
+   current stream step: reading, writing, running commands, composing. */
+.companion-subtitle {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: companion-subtitle-in var(--motion-fade-duration) ease-out;
+}
+
+.companion-subtitle.attention {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+@keyframes companion-subtitle-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 
 .companion-content {

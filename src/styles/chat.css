@@ -14,6 +14,13 @@
   padding: calc(100px + env(safe-area-inset-top)) 16px 8px;
   scroll-padding-bottom: 8px;
   scrollbar-width: none;
+  transition: padding-top 180ms ease-out;
+}
+
+/* While the companion works, the header pill grows a live progress capsule;
+   the thread starts below it so no message is covered. */
+.axo-app[data-working="true"] .chat-timeline {
+  padding-top: calc(142px + env(safe-area-inset-top));
 }
 
 .chat-timeline::-webkit-scrollbar {

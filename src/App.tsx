@@ -6,6 +6,7 @@ import { HistoryDrawer } from "./components/HistoryDrawer";
 import { CompanionAvatar } from "./components/Mascot";
 import { api } from "./lib/api";
 import { deleteSession, listSessions } from "./lib/history";
+import { axoPresence, usePresence } from "./lib/presence";
 import { applyTheme, readSettings, writeSettings, type Settings } from "./lib/settings";
 import { AboutPage } from "./pages/AboutPage";
 import { BrowserPage } from "./pages/BrowserPage";
@@ -30,6 +31,7 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0);
   const [seed, setSeed] = useState<string | null>(null);
   const [chatEmpty, setChatEmpty] = useState(true);
+  const presence = usePresence();
 
   const refreshSessions = useCallback(async () => {
     setSessions(await listSessions());
@@ -43,6 +45,14 @@ export default function App() {
     applyTheme(settings.theme);
     writeSettings(settings);
   }, [settings.theme, settings]);
+
+  useEffect(() => {
+    axoPresence.setTheme(settings.theme);
+  }, [settings.theme]);
+
+  useEffect(() => {
+    axoPresence.reset();
+  }, []);
 
   useEffect(() => {
     void api.setExecution(settings.execution).catch(() => undefined);
@@ -63,6 +73,17 @@ export default function App() {
     setAbout(false);
     window.history.replaceState(null, "", next === "chat" ? "#" : `#${next}`);
   }, []);
+
+  // A tap on the floating overlay opens the quick chat panel.
+  useEffect(() => {
+    const onOpenChat = () => {
+      setAbout(false);
+      setDrawer(false);
+      go("chat");
+    };
+    window.addEventListener("axo-open-chat", onOpenChat);
+    return () => window.removeEventListener("axo-open-chat", onOpenChat);
+  }, [go]);
 
   const patchSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((current) => ({ ...current, ...patch }));
@@ -100,11 +121,16 @@ export default function App() {
 
   const chatVisible = tab === "chat" && !about;
   // One mascot at a time: the empty Chat screen shows the large mascot in the
-  // middle, an active thread shows only the small header mascot.
+  // middle and no header pill at all; an active thread shows only the small
+  // header mascot, drawn at work while a reply streams.
   const showHeaderMascot = !chatVisible || !chatEmpty;
+  const mascotWorking = presence.state !== "idle";
 
   return (
-    <div className="companion-shell muse-shell axo-app">
+    <div
+      className="companion-shell muse-shell axo-app"
+      data-working={mascotWorking ? "true" : undefined}
+    >
       <main className={`companion-main axo-main ${chatVisible ? "chat-page" : "content-page"}`}>
         <header className="companion-header axo-header">
           <button
@@ -122,18 +148,34 @@ export default function App() {
               />
             </svg>
           </button>
-          <button
-            type="button"
-            className="companion-status"
-            data-solo={!showHeaderMascot}
-            aria-label="About Axo by Exelyn Research"
-            onClick={() => setAbout(true)}
-          >
-            {showHeaderMascot ? <CompanionAvatar alive /> : null}
-            <span className="companion-name">
-              <span className="companion-name-text">Axo</span>
-            </span>
-          </button>
+          {showHeaderMascot ? (
+            <button
+              type="button"
+              className="companion-status"
+              data-working={mascotWorking ? "true" : undefined}
+              aria-label={
+                mascotWorking && presence.label
+                  ? `Axo status: ${presence.label}`
+                  : "About Axo by Exelyn Research"
+              }
+              onClick={() => setAbout(true)}
+            >
+              <CompanionAvatar alive working={mascotWorking} />
+              <span className="companion-name">
+                <span className="companion-name-text">Axo</span>
+                {mascotWorking && presence.label ? (
+                  <span
+                    key={presence.label}
+                    className={`companion-subtitle${presence.attention ? " attention" : ""}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {presence.label}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          ) : null}
           {chatVisible ? (
             <button
               type="button"

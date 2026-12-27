@@ -64,8 +64,14 @@ cargo build --release --manifest-path axo-rust/Cargo.toml -p axo-server
 - Five bottom tabs only: Chat, Projects, Browser, Goals, Settings. The chat history lives in the
   left drawer (edge swipe on mobile, header button on desktop), not in a sixth tab.
 - One cream plush mascot at a time: the empty Chat screen shows the large mascot in the middle
-  and hides the header mascot; an active conversation shows only the small header mascot and
-  keeps the thread unobstructed.
+  and hides the header pill completely; an active conversation shows only the small header
+  mascot and keeps the thread unobstructed.
+- While a reply streams the mascot wears headphones and types on a laptop, and a live progress
+  capsule under its name follows the newest stream step (thinking, reading, writing, running
+  commands, composing, review needed).
+- The same presence (`axoPresence`, `axoProgress`, `axoState`) drives the floating overlay:
+  an always-on-top `overlay.html` window in `src-tauri` and an Android foreground overlay
+  service in `src-tauri/plugins/tauri-plugin-axo-overlay`. Tap opens chat; drag moves it.
 
 ## Safety
 

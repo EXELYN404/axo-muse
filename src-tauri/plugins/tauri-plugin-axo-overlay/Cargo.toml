@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-axo-overlay"
+version = "0.1.0"
+description = "Floating companion overlay bridge for the Axo Android shell"
+edition = "2021"
+links = "tauri-plugin-axo-overlay"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
