@@ -35,11 +35,22 @@ jobs:
 
       - name: Install Android command line tools
         uses: android-actions/setup-android@v3
+        with:
+          # Google removed the legacy `tools` package; the action's default
+          # package list still asks for it and aborts the job.
+          packages: "platform-tools"
 
       - name: Install Android platform, build tools, and NDK
         run: |
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264"
-          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          sdk="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdk" ] || sdk="$(command -v sdkmanager)"
+          yes | "$sdk" --licenses > /dev/null || true
+          "$sdk" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
