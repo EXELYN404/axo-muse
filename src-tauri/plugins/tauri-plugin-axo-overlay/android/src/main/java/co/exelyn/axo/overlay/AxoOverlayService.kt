@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -182,10 +184,16 @@ class AxoOverlayService : Service() {
         view.loadUrl("https://tauri.localhost/overlay.html?native=android")
     }
 
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    private fun onUiThread(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+
     private fun push(json: String) {
         val view = webView ?: return
         val script = "window.__axoOverlayUpdate && window.__axoOverlayUpdate($json)"
-        runOnUiThread { view.evaluateJavascript(script, null) }
+        onUiThread { view.evaluateJavascript(script, null) }
     }
 
     private inner class Bridge {
@@ -194,7 +202,7 @@ class AxoOverlayService : Service() {
             val view = webView ?: return
             val params = layoutParams ?: return
             val density = resources.displayMetrics.density
-            runOnUiThread {
+            onUiThread {
                 params.x = (params.x + (dx * density).toInt()).coerceAtLeast(0)
                 params.y = (params.y + (dy * density).toInt()).coerceAtLeast(0)
                 getSystemService(WindowManager::class.java).updateViewLayout(view, params)
@@ -224,7 +232,7 @@ class AxoOverlayService : Service() {
                 )
                 putExtra("axo_open_chat", true)
             } ?: return
-            runOnUiThread { startActivity(intent) }
+            onUiThread { startActivity(intent) }
         }
     }
 

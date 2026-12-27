@@ -10,6 +10,7 @@ import type {
   RoutingStrategy,
   SkillSearch,
 } from "../../shared/types";
+import { engineUrl } from "./engine";
 
 export class AxoApiError extends Error {
   status: number;
@@ -23,7 +24,7 @@ export class AxoApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, init);
+    response = await fetch(engineUrl(path), init);
   } catch {
     throw new AxoApiError("Axo engine is unreachable", 0);
   }
@@ -86,10 +87,12 @@ export const api = {
     request<{ path: string; content: string }>(
       `/api/files?path=${encodeURIComponent(path)}`,
     ),
-  fileUrl: (path: string) => `/api/files/manifest?path=${encodeURIComponent(path)}`,
+  fileUrl: (path: string) =>
+    engineUrl(`/api/files/manifest?path=${encodeURIComponent(path)}`),
   downloadFileUrl: (path: string) =>
-    `/api/files/download?path=${encodeURIComponent(path)}`,
-  zipUrl: (name: string) => `/api/files/zip?project=${encodeURIComponent(name)}`,
+    engineUrl(`/api/files/download?path=${encodeURIComponent(path)}`),
+  zipUrl: (name: string) =>
+    engineUrl(`/api/files/zip?project=${encodeURIComponent(name)}`),
   browserOpen: (url: string) =>
     request<BrowserSession>("/api/browser/open", post({ url })),
   browserFrame: (id: string, width: number, height: number) =>
@@ -135,5 +138,5 @@ export const api = {
       post({ reason, title }),
     ),
   openChat: (body: ChatRequest, signal: AbortSignal) =>
-    fetch("/v1/chat", { ...post(body), signal }),
+    fetch(engineUrl("/v1/chat"), { ...post(body), signal }),
 };

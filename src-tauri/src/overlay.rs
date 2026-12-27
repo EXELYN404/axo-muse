@@ -101,6 +101,7 @@ pub fn axo_get_presence(state: State<'_, OverlayState>) -> Result<PresencePayloa
 pub fn axo_open_chat<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.set_focus();
         let _ = window.eval("window.dispatchEvent(new CustomEvent('axo-open-chat'))");

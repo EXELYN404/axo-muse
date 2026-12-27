@@ -59,14 +59,43 @@ IndexedDB, so clearing site data resets those.
 
 ## Native shells
 
-`src-tauri/` configures the Tauri v2 bundle:
+`src-tauri/` configures the Tauri v2 bundle for the Windows EXE and the Android APK. Both
+link the Rust engine: the app starts `axo-server` in-process on `127.0.0.1:12000` at launch, so
+a packaged build needs no terminal and no sidecar process.
 
 ```bash
-npx tauri dev            # window pointing at the Vite dev server
-npx tauri build          # Windows EXE/MSI and macOS app/DMG from their hosts
-npx tauri android build  # Android APK with the same Rust core
+npx tauri dev            # window on the Vite dev server, engine from dev-all.sh or in-process
+npx tauri build          # Windows NSIS installer, MSI package, and axo.exe
+npx tauri android build --apk --target aarch64 armv7  # arm64-v8a + armeabi-v7a APK
 ```
 
-The shell expects the engine on `http://127.0.0.1:12000`; for a packaged build, start
-`axo-server` alongside the app or ship it as a sidecar. Native builds are not produced in this
-repository's CI because they need platform SDKs.
+Engine data lives in the platform app-data directory (`<app data>/engine`), with the workspace
+in `<app data>/engine/workspace`.
+
+On Windows the shell also tries to start `axo-voice-pipecat/server.py` on `127.0.0.1:12002`
+when the script and a Python runtime (`AXO_PIPECAT_PYTHON`, a bundled `.venv`, or `python` on
+`PATH`) are available. Set `AXO_PIPECAT=0` to disable it. When it is absent — always the case
+on Android — `/api/voice/status` reports `mode: native` and the UI uses the Rust/WebAudio voice
+path.
+
+### Android
+
+`src-tauri/gen/android` holds the generated Gradle project: `minSdk 26` (Android 8.0),
+`targetSdk 34`, and the `arm64-v8a`/`armeabi-v7a` ABIs. `network_security_config.xml` allows
+cleartext for loopback hosts only, which the WebView needs to reach the embedded engine.
+
+Prerequisites: JDK 17, Android SDK with platform 36 and build-tools 36, NDK `26.3.11579264`,
+and the `aarch64-linux-android` plus `armv7-linux-androideabi` Rust targets. Set `ANDROID_HOME`
+and `NDK_HOME` before building.
+
+```bash
+npx tauri android init   # only when gen/android is missing
+```
+
+`.github/workflows/build-release.yml` builds both targets on every push to `master`: the APK is
+uploaded as `Axo-Android-APK` and the installer plus `axo.exe` as `Axo-Windows-EXE`. Release
+signing reads `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and
+`ANDROID_KEY_PASSWORD` from repository secrets. Without them the workflow signs the APK with a
+throwaway key and emits a warning; such a build installs, but it cannot upgrade a build signed
+with the real key.
+

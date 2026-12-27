@@ -5,10 +5,10 @@ plugins {
 
 android {
     namespace = "co.exelyn.axo.overlay"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
-        minSdk = 24
+        minSdk = 26
     }
 
     compileOptions {
@@ -22,6 +22,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation(project(":tauri-android"))
 }

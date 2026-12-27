@@ -24,6 +24,7 @@
     "@assistant-ui/react": "^0.16.0",
     "@assistant-ui/react-markdown": "^0.14.31",
     "@fontsource/dm-sans": "^5.3.0",
+    "chart.js": "^4.6.4",
     "docx-preview": "^0.4.1",
     "katex": "^0.19.3",
     "lucide-react": "^0.468.0",

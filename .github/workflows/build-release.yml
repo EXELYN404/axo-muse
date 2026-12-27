@@ -1,0 +1,149 @@
+name: build-release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  NODE_VERSION: "22"
+
+jobs:
+  build-android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android command line tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform, build tools, and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            axo-rust -> target
+            src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          app_dir=src-tauri/gen/android/app
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$app_dir/axo-release.jks"
+            store_password="$ANDROID_KEYSTORE_PASSWORD"
+            key_alias="$ANDROID_KEY_ALIAS"
+            key_password="$ANDROID_KEY_PASSWORD"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; signing this APK with a throwaway key."
+            keytool -genkeypair -v -keystore "$app_dir/axo-release.jks" -storetype JKS \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias axo \
+              -storepass axo-ci-throwaway -keypass axo-ci-throwaway \
+              -dname "CN=Axo, OU=Release, O=Exelyn Research, L=Jakarta, C=ID"
+            store_password=axo-ci-throwaway
+            key_alias=axo
+            key_password=axo-ci-throwaway
+          fi
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=axo-release.jks
+          password=$store_password
+          keyAlias=$key_alias
+          keyPassword=$key_password
+          EOF
+
+      - name: Build APK for arm64-v8a and armeabi-v7a
+        run: npx tauri android build --apk --ci --target aarch64 armv7
+
+      - name: Collect APKs
+        run: |
+          mkdir -p artifacts/android
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} artifacts/android/ \;
+          ls -l artifacts/android
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Axo-Android-APK
+          path: artifacts/android/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-windows-exe:
+    name: Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            axo-rust -> target
+            src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build NSIS installer, MSI package, and axo.exe
+        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi
+
+      - name: Collect installers and binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/windows | Out-Null
+          $bundle = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle"
+          Copy-Item "$bundle/nsis/*.exe" artifacts/windows/ -ErrorAction SilentlyContinue
+          Copy-Item "$bundle/msi/*.msi" artifacts/windows/ -ErrorAction SilentlyContinue
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/axo.exe" artifacts/windows/axo.exe -ErrorAction SilentlyContinue
+          if (-not (Test-Path artifacts/windows/axo.exe)) {
+            Copy-Item "src-tauri/target/release/axo.exe" artifacts/windows/axo.exe
+          }
+          Get-ChildItem artifacts/windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Axo-Windows-EXE
+          path: artifacts/windows/*
+          if-no-files-found: error
+          retention-days: 30

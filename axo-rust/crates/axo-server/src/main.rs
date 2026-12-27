@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
+use axo_server::embedded;
 use axo_server::routes::agent::spawn_ingestion;
-use axo_server::{router, AppState};
 use axo_workspace::Workspace;
 
 fn data_dir() -> PathBuf {
@@ -22,12 +22,7 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let data = data_dir();
-    let workspace = Workspace::resolve();
-    let state = AppState::new(data.clone(), workspace)?;
-    let deduped = state.skills.dedupe();
-    if deduped > 0 {
-        tracing::info!(removed = deduped, "collapsed duplicated skill entries");
-    }
+    let state = embedded::boot(data.clone(), Workspace::resolve().root().to_path_buf())?;
     let health = state.engine.status()?;
     tracing::info!(
         models = health.models,
@@ -37,11 +32,11 @@ async fn main() -> anyhow::Result<()> {
         "axo engine ready"
     );
 
-    if state.skills.count() == 0 || std::env::var("AXO_SKILLS_INGEST").is_ok() {
+    if std::env::var("AXO_SKILLS_INGEST").is_ok() {
         spawn_ingestion(&state, 5, 20);
     }
 
-    let app = router(state);
+    let app = axo_server::router(state);
     let port: u16 = std::env::var("AXO_PORT")
         .ok()
         .and_then(|value| value.parse().ok())
