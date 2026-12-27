@@ -129,3 +129,134 @@ fn workspace_digest(workspace: &axo_workspace::Workspace) -> Option<String> {
     }
     Some(output)
 }
+
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+pub struct OpenAiMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpenAiChatRequest {
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub messages: Vec<OpenAiMessage>,
+    #[serde(default)]
+    pub stream: bool,
+}
+
+pub async fn chat_completions(
+    State(state): State<AppState>,
+    Json(request): Json<OpenAiChatRequest>,
+) -> Response {
+    let (sender, mut receiver) = mpsc::unbounded_channel::<axo_agent::ChatEvent>();
+
+    let query = request
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "user")
+        .map(|m| m.content.clone())
+        .unwrap_or_default();
+
+    let messages: Vec<axo_agent::client::ChatMessage> = request
+        .messages
+        .into_iter()
+        .map(|m| axo_agent::client::ChatMessage { role: m.role, content: m.content })
+        .collect();
+
+    let chat_request = axo_agent::ChatRequest {
+        session_id: String::new(),
+        mode: "chat".to_string(),
+        execution: "normal".to_string(),
+        strategy: "balanced".to_string(),
+        messages,
+    };
+
+    let engine = state.engine.clone();
+    let skills = state.skills.clone();
+    let workspace = state.workspace.clone();
+
+    tokio::spawn(async move {
+        let skill_context = if query.trim().is_empty() {
+            None
+        } else {
+            let registry = skills.clone();
+            tokio::task::spawn_blocking(move || registry.context_for(&query, 5))
+                .await
+                .unwrap_or(None)
+        };
+        let workspace_context = workspace_digest(&workspace);
+        let context = match (skill_context, workspace_context) {
+            (Some(skills), Some(files)) => Some(format!("{skills}\n\n{files}")),
+            (Some(skills), None) => Some(skills),
+            (None, Some(files)) => Some(files),
+            (None, None) => None,
+        };
+        let mut emit = |event: axo_agent::ChatEvent| {
+            let _ = sender.send(event);
+        };
+        engine.chat(chat_request, context, &workspace, &mut emit).await;
+    });
+
+    let model_name = if request.model.is_empty() {
+        "axo".to_string()
+    } else {
+        request.model.clone()
+    };
+
+    let stream = async_stream::stream! {
+        let mut done = false;
+        while let Some(event) = receiver.recv().await {
+            match event {
+                axo_agent::ChatEvent::Delta { text } => {
+                    let chunk = serde_json::json!({
+                        "id": "chatcmpl-axo",
+                        "object": "chat.completion.chunk",
+                        "created": 0,
+                        "model": model_name,
+                        "choices": [{
+                            "index": 0,
+                            "delta": { "content": text },
+                            "finish_reason": null
+                        }]
+                    });
+                    yield Ok::<Event, Infallible>(Event::default().data(chunk.to_string()));
+                }
+                axo_agent::ChatEvent::Done { .. } => {
+                    let chunk = serde_json::json!({
+                        "id": "chatcmpl-axo",
+                        "object": "chat.completion.chunk",
+                        "created": 0,
+                        "model": model_name,
+                        "choices": [{
+                            "index": 0,
+                            "delta": {},
+                            "finish_reason": "stop"
+                        }]
+                    });
+                    yield Ok::<Event, Infallible>(Event::default().data(chunk.to_string()));
+                    yield Ok::<Event, Infallible>(Event::default().data("[DONE]"));
+                    done = true;
+                    break;
+                }
+                axo_agent::ChatEvent::Error { message } => {
+                    let chunk = serde_json::json!({ "error": { "message": message } });
+                    yield Ok::<Event, Infallible>(Event::default().data(chunk.to_string()));
+                    yield Ok::<Event, Infallible>(Event::default().data("[DONE]"));
+                    done = true;
+                    break;
+                }
+                _ => {}
+            }
+            if done { break; }
+        }
+    };
+
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}

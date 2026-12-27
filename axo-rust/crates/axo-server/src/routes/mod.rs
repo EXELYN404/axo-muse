@@ -83,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/text", get(browser::text))
         .route("/api/browser/close", post(browser::close))
         .route("/v1/chat", post(chat::chat))
+        .route("/v1/chat/completions", post(chat::chat_completions))
         .route("/v1/models", get(agent::v1_models))
         .with_state(state)
         .layer(CorsLayer::permissive())

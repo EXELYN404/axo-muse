@@ -19,6 +19,7 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.services.tts_service import TTSService, TTSSettings
+from pipecat.serializers.protobuf import ProtobufFrameSerializer
 from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketParams,
     FastAPIWebsocketTransport,
@@ -36,7 +37,7 @@ class EdgeTTSService(TTSService):
     """Free Edge TTS wrapper streaming PCM audio back to Pipecat."""
 
     def __init__(self, *, voice: str = "id-ID-GadisNeural", **kwargs):
-        super().__init__(settings=TTSSettings(voice=voice), **kwargs)
+        super().__init__(settings=TTSSettings(voice=voice, model=None, language=None), **kwargs)
         self._voice = voice
 
     async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame, None]:
@@ -99,13 +100,14 @@ async def ws_call(websocket: WebSocket):
             audio_in_enabled=True,
             audio_out_enabled=True,
             vad_analyzer=SileroVADAnalyzer(),
+            serializer=ProtobufFrameSerializer(),
         ),
     )
 
     llm = OpenAILLMService(
         api_key=os.getenv("AXO_API_KEY", "axo"),
         base_url=os.getenv("AXO_LLM_URL", "http://127.0.0.1:12000/v1"),
-        model=os.getenv("AXO_LLM_MODEL", "gpt-4o-mini"),
+        model=os.getenv("AXO_LLM_MODEL", "openrouter/subquadratic/subq-savant-1.5"),
     )
 
     tts = EdgeTTSService(voice=os.getenv("AXO_TTS_VOICE", "id-ID-GadisNeural"))
@@ -118,7 +120,8 @@ async def ws_call(websocket: WebSocket):
                 "Speak naturally in 1 to 3 short sentences. "
                 "No markdown, no symbols, no lists."
             ),
-        }
+        },
+        {"role": "user", "content": "Start the call with a short greeting."},
     ]
     context = LLMContext(messages)
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
