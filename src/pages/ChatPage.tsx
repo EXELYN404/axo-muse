@@ -93,7 +93,7 @@ export function ChatPage({
   useEffect(() => {
     const node = scroller.current;
     if (!node || messages.length === 0) return;
-    node.scrollTo({ top: node.scrollHeight, behavior: streaming ? "auto" : "smooth" });
+    node.scrollTo({ top: node.scrollHeight, behavior: "auto" });
   }, [messages, streaming]);
 
   const patchMessage = useCallback((id: string, patch: Partial<ChatMessage>) => {
@@ -345,7 +345,13 @@ export function ChatPage({
             </div>
           </div>
         ) : (
-          <MessageList messages={messages} onDecide={decide} />
+          <MessageList
+            messages={messages}
+            streaming={streaming}
+            onSend={(text) => send(text)}
+            onStop={stop}
+            onDecide={decide}
+          />
         )}
       </div>
       <Composer

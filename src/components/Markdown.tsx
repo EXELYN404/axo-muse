@@ -1,32 +1,83 @@
-import { CodeHighlighter } from "@ant-design/x";
-import { XMarkdown, type ComponentProps } from "@ant-design/x-markdown";
-import katex from "katex";
+import { MarkdownTextPrimitive, type CodeHeaderProps, type SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
 import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useState, type ComponentPropsWithoutRef } from "react";
+import ReactMarkdown from "react-markdown";
+import { Prism as Highlight } from "react-syntax-highlighter";
 import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
+import rehypeKatex from "rehype-katex";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 
-const LazyMermaid = lazy(async () => {
-  const module = await import("@ant-design/x");
-  return { default: module.Mermaid };
-});
+const REMARK_PLUGINS = [remarkGfm, remarkMath];
+const REHYPE_PLUGINS: Parameters<typeof MarkdownTextPrimitive>[0]["rehypePlugins"] = [
+  [rehypeKatex, { throwOnError: false, strict: "ignore" }],
+];
 
-function textOf(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (typeof node === "object" && "props" in node) {
-    return textOf((node as { props?: { children?: ReactNode } }).props?.children);
+const LANGUAGE_MAP: Record<string, string> = {
+  ts: "typescript",
+  tsx: "tsx",
+  js: "javascript",
+  jsx: "jsx",
+  sh: "bash",
+  shell: "bash",
+  zsh: "bash",
+  md: "markdown",
+  yml: "yaml",
+  py: "python",
+  rb: "ruby",
+  rs: "rust",
+  cs: "csharp",
+  cpp: "cpp",
+  h: "c",
+  html: "markup",
+  xml: "markup",
+  svg: "markup",
+  vue: "markup",
+  json: "json",
+  css: "css",
+  scss: "scss",
+  sql: "sql",
+  go: "go",
+  java: "java",
+  kt: "kotlin",
+  swift: "swift",
+  php: "php",
+  toml: "toml",
+  diff: "diff",
+  text: "text",
+  txt: "text",
+  plaintext: "text",
+};
+
+function highlighterLanguage(language: string): string {
+  const key = language.trim().toLowerCase().split(/\s+/)[0] ?? "text";
+  return LANGUAGE_MAP[key] ?? "text";
+}
+
+function languageLabel(language: string): string {
+  const value = language.trim();
+  if (!value) return "text";
+  if (value.startsWith("axo-file")) {
+    const path = /path=([^\s]+)/.exec(value)?.[1];
+    return path ? `axo-file · ${path}` : "axo-file";
   }
-  return "";
+  return value.split(/\s+/)[0];
+}
+
+function useTheme(): "dark" | "light" {
+  const [theme, setTheme] = useState<"dark" | "light">(() =>
+    document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() =>
+      setTheme(root.dataset.theme === "light" ? "light" : "dark"),
+    );
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return theme;
 }
 
 async function copyText(text: string) {
@@ -46,177 +97,143 @@ async function copyText(text: string) {
   }
 }
 
-function useTheme(): "dark" | "light" {
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    document.documentElement.dataset.theme === "light" ? "light" : "dark",
-  );
-  useEffect(() => {
-    const root = document.documentElement;
-    const observer = new MutationObserver(() =>
-      setTheme(root.dataset.theme === "light" ? "light" : "dark"),
-    );
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, []);
-  return theme;
-}
-
-function CodeBlock({
-  language,
-  text,
-  theme,
-}: {
-  language: string;
-  text: string;
-  theme: "dark" | "light";
-}) {
+function AxoCodeHeader({ language, code }: CodeHeaderProps) {
   const [copied, setCopied] = useState(false);
-  const isMermaid = language.toLowerCase() === "mermaid";
 
   return (
-    <div className="axo-code">
-      <div className="axo-code-head">
-        <span>{language || "text"}</span>
-        <button
-          type="button"
-          className="axo-code-copy"
-          aria-label="Copy code"
-          onClick={async () => {
-            if (await copyText(text)) {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1600);
-            }
-          }}
-        >
-          {copied ? <Check size={13} strokeWidth={2.4} /> : <Copy size={13} strokeWidth={1.9} />}
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
-      </div>
-      {isMermaid ? (
-        <div className="axo-code-mermaid">
-          <Suspense fallback={<pre className="axo-code-plain">{text}</pre>}>
-            <LazyMermaid config={{ theme: theme === "dark" ? "dark" : "default" }}>
-              {text}
-            </LazyMermaid>
-          </Suspense>
-        </div>
-      ) : (
-        <CodeHighlighter
-          lang={language || "text"}
-          header={false}
-          className="axo-code-highlighter"
-          highlightProps={{
-            style: theme === "dark" ? oneDark : oneLight,
-            customStyle: { margin: 0, background: "transparent", padding: "12px 14px 14px" },
-          }}
-        >
-          {text}
-        </CodeHighlighter>
-      )}
+    <div className="axo-code-head">
+      <span className="axo-code-lang">{languageLabel(language ?? "")}</span>
+      <button
+        type="button"
+        className="axo-code-copy"
+        aria-label="Copy code"
+        data-copied={copied}
+        onClick={async () => {
+          if (await copyText(code.replace(/\n$/, ""))) {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1600);
+          }
+        }}
+      >
+        {copied ? <Check size={13} strokeWidth={2.4} /> : <Copy size={13} strokeWidth={1.9} />}
+        <span>{copied ? "Copied!" : "Copy"}</span>
+      </button>
     </div>
   );
 }
 
-function CodeRenderer({
-  children,
-  lang,
-  block,
-  theme,
-}: ComponentProps & { theme: "dark" | "light" }) {
-  const text = textOf(children).replace(/\n$/, "");
-  if (!block) {
-    return <code className="axo-inline-code">{text}</code>;
-  }
-  const language = (lang ?? "").trim().split(/\s+/)[0] || "text";
-  return <CodeBlock language={language} text={text} theme={theme} />;
+function AxoSyntaxHighlighter({ language, code }: SyntaxHighlighterProps) {
+  const theme = useTheme();
+  const lang = highlighterLanguage(language);
+
+  return (
+    <div className="axo-code-body">
+      <Highlight
+        language={lang}
+        style={theme === "dark" ? oneDark : oneLight}
+        PreTag="div"
+        customStyle={{
+          margin: 0,
+          background: "transparent",
+          padding: "10px 12px 12px",
+          fontSize: "13px",
+          lineHeight: "1.6",
+        }}
+        codeTagProps={{
+          style: {
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            fontSize: "13px",
+            background: "transparent",
+          },
+        }}
+      >
+        {code.replace(/\n$/, "")}
+      </Highlight>
+    </div>
+  );
 }
 
-function TableRenderer({ children }: ComponentProps) {
+function AxoInlineCode({
+  node: _node,
+  className,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
+  return (
+    <code className={`axo-inline-code${className ? ` ${className}` : ""}`} {...props}>
+      {children}
+    </code>
+  );
+}
+
+function AxoTable({
+  node: _node,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
   return (
     <div className="axo-table-wrap">
-      <table>{children}</table>
+      <table {...props}>{children}</table>
     </div>
   );
 }
 
-function componentsFor(theme: "dark" | "light"): Record<string, ComponentType<ComponentProps>> {
-  return {
-    code: (props: ComponentProps) => <CodeRenderer {...props} theme={theme} />,
-    table: TableRenderer,
-  };
+function AxoLink({
+  node: _node,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
+  return (
+    <a {...props} target="_blank" rel="noreferrer noopener">
+      {children}
+    </a>
+  );
 }
 
-// KaTeX keeps formulas rendered the way the original markdown pipeline did.
-const KATEX_EXTENSION = {
-  extensions: [
-    {
-      name: "inlineKatex",
-      level: "inline" as const,
-      start(src: string) {
-        return src.indexOf("$");
-      },
-      tokenizer(src: string) {
-        const match = /^\$([^$\n]+?)\$/.exec(src);
-        if (!match) return undefined;
-        try {
-          return {
-            type: "inlineKatex",
-            raw: match[0],
-            text: katex.renderToString(match[1], { throwOnError: false }),
-          };
-        } catch {
-          return undefined;
-        }
-      },
-      renderer(token: { text?: string }) {
-        return token.text ?? "";
-      },
-    },
-    {
-      name: "blockKatex",
-      level: "block" as const,
-      start(src: string) {
-        return src.indexOf("$$");
-      },
-      tokenizer(src: string) {
-        const match = /^\$\$([\s\S]+?)\$\$/.exec(src);
-        if (!match) return undefined;
-        try {
-          return {
-            type: "blockKatex",
-            raw: match[0],
-            text: katex.renderToString(match[1], { displayMode: true, throwOnError: false }),
-          };
-        } catch {
-          return undefined;
-        }
-      },
-      renderer(token: { text?: string }) {
-        return token.text ?? "";
-      },
-    },
-  ],
-};
-
-export function Markdown({
-  children,
-  streaming = false,
-}: {
-  children: string;
-  streaming?: boolean;
-}) {
-  const theme = useTheme();
-  const components = useMemo(() => componentsFor(theme), [theme]);
+/** Static markdown for project file previews (outside the chat runtime). */
+export function Markdown({ children }: { children: string }) {
+  const components = useMemo(
+    () => ({
+      table: AxoTable,
+      a: AxoLink,
+      code: AxoInlineCode,
+    }),
+    [],
+  );
   return (
     <div className="axo-prose markdown">
-      <XMarkdown
-        content={children}
-        streaming={streaming}
-        openLinksInNewTab
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
         components={components}
-        config={KATEX_EXTENSION}
-        rootClassName="axo-xmd"
-      />
+      >
+        {children}
+      </ReactMarkdown>
     </div>
+  );
+}
+
+export function AssistantMarkdown() {
+  const theme = useTheme();
+  const components = useMemo(
+    () => ({
+      table: AxoTable,
+      a: AxoLink,
+      code: AxoInlineCode,
+      CodeHeader: AxoCodeHeader,
+      SyntaxHighlighter: AxoSyntaxHighlighter,
+    }),
+    // SyntaxHighlighter reads the active theme, so rebuild components on switch.
+    [theme],
+  );
+
+  return (
+    <MarkdownTextPrimitive
+      className="axo-prose markdown"
+      components={components}
+      remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={REHYPE_PLUGINS}
+      smooth={false}
+    />
   );
 }

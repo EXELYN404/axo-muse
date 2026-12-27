@@ -11,8 +11,8 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: calc(104px + env(safe-area-inset-top)) 16px 20px;
-  scroll-padding-bottom: 20px;
+  padding: calc(100px + env(safe-area-inset-top)) 16px 8px;
+  scroll-padding-bottom: 8px;
   scrollbar-width: none;
 }
 
@@ -123,11 +123,13 @@
   transform: scale(0.985);
 }
 
-/* ---- Messages in original open-muse bubbles ---- */
+/* ---- Messages rendered by assistant-ui primitives in open-muse bubbles ---- */
 .axo-thread {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .axo-msg {
@@ -135,6 +137,7 @@
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  min-width: 0;
 }
 
 .axo-msg-user {
@@ -145,49 +148,53 @@
   align-items: flex-start;
 }
 
-.axo-bubble-row.ant-bubble {
-  width: 100%;
+.axo-bubble {
+  min-width: 0;
   max-width: 100%;
-  gap: 0;
+  border: 0;
+  box-shadow: none;
 }
 
-.axo-bubble-row .ant-bubble-body {
-  max-width: 100%;
-}
-
-.axo-bubble-row.ant-bubble-end .ant-bubble-body {
-  align-items: flex-end;
-}
-
-.axo-msg-user .ant-bubble-content {
-  background: var(--user-bubble) !important;
-  color: #ffffff !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  border-radius: 22px !important;
-  max-width: 87% !important;
-  padding: 11px 16px !important;
-  font-size: 16px !important;
-  line-height: 1.45 !important;
+.axo-bubble-user {
+  max-width: 87%;
+  padding: 11px 16px;
+  border-radius: 22px 22px 8px 22px;
+  background: var(--user-bubble);
+  color: #ffffff;
+  font-size: 16px;
+  line-height: 1.48;
   text-align: left;
 }
 
 .axo-msg-user .axo-user-text {
+  display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: #ffffff;
 }
 
-.axo-msg-assistant .ant-bubble-content {
-  background: var(--chat-gray) !important;
-  color: var(--ink) !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  border-radius: 22px !important;
-  max-width: 94% !important;
-  padding: 11px 16px !important;
-  font-size: 16px !important;
-  line-height: 1.5 !important;
+.axo-msg-assistant .axo-assistant-bubble {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 22px 22px 22px 8px;
+  background: var(--chat-gray);
+  color: var(--ink-strong);
+  font-size: 15.5px;
+  line-height: 1.65;
+  box-shadow: none;
+}
+
+.axo-msg-assistant .axo-assistant-bubble:empty {
+  display: none;
+}
+
+.axo-assistant-bubble [data-slot="aui_part"] {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chat-typing {
@@ -230,28 +237,40 @@
 /* ---- Modern Markdown inside the open-muse bubble ---- */
 .axo-prose {
   font-size: inherit;
-  line-height: inherit;
-  color: inherit;
+  line-height: 1.65;
+  color: var(--ink-strong);
   min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
-.axo-prose .x-markdown {
-  font-size: inherit;
-  line-height: inherit;
-  color: inherit;
-}
-
-.axo-prose p {
-  margin: 8px 0;
-}
-
-.axo-prose > .x-markdown > :first-child,
-.axo-prose .x-markdown > :first-child {
+.axo-prose > :first-child {
   margin-top: 0;
 }
 
-.axo-prose .x-markdown > :last-child {
+.axo-prose > :last-child {
   margin-bottom: 0;
+}
+
+.axo-prose p {
+  margin: 0 0 12px;
+  line-height: 1.65;
+}
+
+.axo-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.axo-prose strong {
+  font-weight: 650;
+  color: inherit;
+}
+
+.axo-prose .katex-display {
+  margin: 10px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
 }
 
 .axo-prose h1,
@@ -278,18 +297,24 @@
 
 .axo-prose ul,
 .axo-prose ol {
-  margin: 6px 0;
-  padding-left: 20px;
+  margin: 8px 0 10px;
+  padding-left: 22px;
 }
 
 .axo-prose li {
   margin: 3px 0;
-  line-height: 1.5;
+  line-height: 1.65;
+}
+
+.axo-prose li > p {
+  margin: 0;
 }
 
 .axo-prose a {
   color: var(--accent);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .axo-prose blockquote {
@@ -305,181 +330,235 @@
   font-size: 0.88em;
   padding: 1px 5px;
   border-radius: 5px;
-  background: rgb(0 0 0 / 6%);
-  color: var(--ink) !important;
+  background: rgb(15 23 42 / 7%);
+  color: var(--ink-strong) !important;
+  overflow-wrap: anywhere;
 }
 
 :root[data-theme="dark"] .axo-prose :not(pre) > code,
 :root[data-theme="dark"] .axo-inline-code {
-  background: rgb(255 255 255 / 10%);
-  color: #e5e5ea !important;
+  background: rgb(248 250 252 / 12%);
+  color: var(--ink-strong) !important;
 }
 
 .axo-table-wrap {
   margin: 8px 0;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
 }
 
 .axo-prose table {
   border-collapse: separate;
   border-spacing: 0;
+  width: 100%;
   min-width: 100%;
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .axo-prose th,
 .axo-prose td {
-  padding: 9px 12px 9px 0;
+  padding: 8px 12px;
   text-align: left;
   vertical-align: top;
-  border-top: 0.5px solid var(--line-soft);
-  line-height: 1.45;
+  border-bottom: 1px solid var(--line-soft);
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .axo-prose th {
-  border-top: 0;
-  font-weight: 600;
-  color: var(--ink);
+  font-weight: 650;
+  color: var(--ink-strong);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
-.axo-prose td:last-child,
-.axo-prose th:last-child {
-  padding-right: 0;
+.axo-prose tr:last-child td {
+  border-bottom: 0;
 }
 
-/* ---- Code blocks: original open-muse card with Copy + highlighting ---- */
-.axo-code {
-  margin: 8px 0;
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--code-bg);
-  box-shadow: inset 0 0 0 0.5px var(--code-head-line);
-}
-
+/* ---- Code blocks: responsive card with language label + Copy ---- */
 .axo-code-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 6px 5px 14px;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 14px 14px 0 0;
   border-bottom: 0.5px solid var(--code-head-line);
+  background: var(--code-bg);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+}
+
+.axo-code-lang {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 
 .axo-code-copy {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   min-height: 30px;
   padding: 0 10px;
   border: 0;
   border-radius: 15px;
-  background: transparent;
-  color: var(--muted);
+  background: var(--surface-2);
+  color: var(--ink-soft);
   font-size: 12px;
-  font-weight: 500;
-  transition: background-color 120ms ease-out, transform 120ms ease-out;
+  font-weight: 600;
+  transition: background-color 120ms ease-out, transform 120ms ease-out, color 120ms ease-out;
+}
+
+.axo-code-copy[data-copied="true"] {
+  color: var(--accent);
 }
 
 .axo-code-copy:active {
   transform: scale(0.94);
-  background: var(--surface-2);
 }
 
-.axo-code-highlighter,
-.axo-code-highlighter .ant-codeHighlighter-code,
-.axo-code-highlighter pre,
-.axo-code-highlighter code {
-  background: transparent !important;
-  margin: 0 !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
-}
-
-.axo-code-highlighter pre {
-  padding: 12px 14px 14px !important;
-  overflow-x: auto !important;
-  font-size: 13px !important;
-  line-height: 1.55 !important;
-  color: var(--ink) !important;
-}
-
-.axo-code-mermaid {
-  padding: 12px;
-  overflow-x: auto;
-  color: var(--ink);
-}
-
-.axo-code-mermaid img {
+.axo-code-body {
   max-width: 100%;
-  height: auto;
-  border-radius: 10px;
-}
-
-.axo-code-plain {
-  margin: 0;
-  padding: 12px 14px;
+  margin-bottom: 8px;
   overflow-x: auto;
-  font-size: 13px;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0 0 14px 14px;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 0.5px var(--code-head-line);
 }
 
-/* ---- ThoughtChain tool log as a soft elevated surface ---- */
-.axo-tools {
-  width: 100%;
-  max-width: 94%;
-  padding: 8px 12px;
-  border-radius: 18px;
-  background: var(--surface-glass);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
-  box-shadow:
-    inset 0 0 0 1px var(--glass-inset),
-    var(--glass-shadow);
+.axo-code-body > div {
+  background: transparent !important;
+}
+
+.axo-code-body pre {
+  margin: 0 !important;
+  overflow-x: auto !important;
+  background: transparent !important;
+}
+
+.axo-code-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  text-shadow: none !important;
+}
+
+/* ---- assistant-ui tool calls as compact accordion capsules ---- */
+.axo-tool {
+  margin: 0 0 8px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 0.5px var(--line-soft);
   color: var(--ink-soft);
 }
 
-.axo-tools .ant-thought-chain,
-.axo-tools .ant-thought-chain-item {
-  background: transparent !important;
-  color: var(--ink-soft) !important;
-  font-size: 12.5px;
+.axo-tool:last-child {
+  margin-bottom: 0;
 }
 
-.axo-tools .ant-thought-chain-item-title,
-.axo-tools .ant-thought-chain-item-header {
-  color: var(--ink-soft) !important;
+.axo-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-strong);
   font-size: 12.5px;
+  text-align: left;
 }
 
-.axo-tools .ant-thought-chain-item-description {
-  color: var(--muted) !important;
+.axo-tool-head:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.axo-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.axo-tool[data-status="failed"] .axo-tool-icon {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.axo-tool-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.axo-tool-state,
+.axo-tool-ms {
+  flex-shrink: 0;
+  color: var(--muted);
   font-size: 11.5px;
+  font-weight: 500;
 }
 
-.axo-tools .ant-thought-chain-item-content {
-  color: var(--muted) !important;
+.axo-tool-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 160ms ease-out;
+}
+
+.axo-tool-chevron[data-open="true"] {
+  transform: rotate(180deg);
 }
 
 .axo-tool-detail {
-  display: block;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 /* ---- Approval card: soft surface, monochrome primary action ---- */
 .axo-approval {
   width: 100%;
-  max-width: 94%;
+  max-width: 100%;
   padding: 14px 16px;
   border: 0;
   border-radius: 22px;
   background: var(--card-bg);
   box-shadow: var(--card-shadow);
-  color: var(--ink);
+  color: var(--ink-strong);
+}
+
+.axo-approval .axo-btn-primary {
+  background: var(--ink);
+  color: var(--chat-paper);
 }
 
 .axo-approval header {
@@ -580,6 +659,10 @@
   font-size: 12.5px;
 }
 
+.axo-approval[data-status="approved"] .axo-approval-state {
+  color: var(--ink-strong);
+}
+
 /* ---- Artifact screenshot cards ---- */
 .axo-artifact {
   display: block;
@@ -650,7 +733,7 @@
   color: var(--danger);
   font-size: 13px;
   line-height: 1.45;
-  max-width: 94%;
+  max-width: 100%;
 }
 
 /* ---- Composer: original open-muse pill with a compact mode toggle ---- */

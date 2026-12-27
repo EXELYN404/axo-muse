@@ -79,8 +79,9 @@ a {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: calc(env(safe-area-inset-top) + 10px);
-  background: linear-gradient(var(--chat-paper) 55%, transparent);
+  height: calc(env(safe-area-inset-top) + 92px);
+  background: linear-gradient(var(--chat-paper) 62%, transparent);
+  pointer-events: none;
 }
 
 .companion-header > * {

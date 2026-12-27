@@ -21,15 +21,18 @@
     "check:all": "npm run check && npm run rust:test"
   },
   "dependencies": {
-    "@ant-design/x": "^2.10.0",
-    "@ant-design/x-markdown": "^2.10.0",
+    "@assistant-ui/react": "^0.16.0",
+    "@assistant-ui/react-markdown": "^0.14.31",
     "@fontsource/dm-sans": "^5.3.0",
-    "antd": "^6.7.5",
+    "katex": "^0.19.3",
     "lucide-react": "^0.468.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "react-syntax-highlighter": "^16.1.2",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.1",

@@ -1,98 +1,186 @@
-import { Bubble } from "@ant-design/x";
+import {
+  AssistantRuntimeProvider,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useAuiState,
+  useExternalStoreRuntime,
+  type AppendMessage,
+  type TextMessagePartProps,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
 import { TriangleAlert } from "lucide-react";
+import { useCallback, useRef } from "react";
 import type { ChatMessage } from "../../shared/types";
 import { ApprovalCard } from "./ApprovalCard";
 import { ArtifactScreenshotCard } from "./ArtifactScreenshotCard";
-import { Markdown } from "./Markdown";
-import { ToolLog } from "./ToolLog";
+import { AssistantMarkdown } from "./Markdown";
+import { AxoToolPart } from "./ToolLog";
+
+type AxoPart = Exclude<ThreadMessageLike["content"], string>[number];
+
+const ASSISTANT_COMPONENTS = {
+  Text: AssistantMarkdown,
+  tools: { Override: AxoToolPart },
+};
+
+function AxoUserText({ text }: TextMessagePartProps) {
+  return <span className="axo-user-text">{text}</span>;
+}
+
+const USER_COMPONENTS = { Text: AxoUserText };
+
+/**
+ * Convert one stored Axo message into the assistant-ui message model.
+ * Tool events become real tool-call parts so assistant-ui renders them as
+ * tool UI. The full Axo message travels in metadata.custom for approval,
+ * artifact and error surfaces.
+ */
+function convertAxoMessage(message: ChatMessage): ThreadMessageLike {
+  const metadata = { custom: { axo: message } };
+  const createdAt = new Date(message.createdAt);
+
+  if (message.role === "user") {
+    return {
+      id: message.id,
+      role: "user",
+      createdAt,
+      metadata,
+      content: [{ type: "text", text: message.content }],
+    };
+  }
+
+  const content: AxoPart[] = [];
+  for (const tool of message.tools ?? []) {
+    const args = {
+      detail: tool.detail ?? "",
+      ms: tool.ms ?? null,
+      state: tool.status,
+    };
+    content.push({
+      type: "tool-call",
+      toolCallId: tool.id,
+      toolName: tool.name,
+      args,
+      argsText: JSON.stringify(args),
+      result: tool.detail ?? null,
+      isError: tool.status === "failed",
+    });
+  }
+  if (message.content) {
+    content.push({ type: "text", text: message.content });
+  }
+
+  const status: ThreadMessageLike["status"] = message.streaming
+    ? { type: "running" }
+    : message.error
+      ? { type: "incomplete", reason: "error" }
+      : { type: "complete", reason: "stop" };
+
+  return {
+    id: message.id,
+    role: "assistant",
+    createdAt,
+    metadata,
+    content,
+    status,
+  };
+}
+
+function AxoUserMessage() {
+  return (
+    <MessagePrimitive.Root className="axo-msg axo-msg-user">
+      <div className="axo-bubble axo-bubble-user">
+        <MessagePrimitive.Parts components={USER_COMPONENTS} />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AxoAssistantMessage({ onDecide }: { onDecide: (id: string, approve: boolean) => void }) {
+  const axo = useAuiState(
+    (state) => state.message.metadata.custom?.axo as ChatMessage | undefined,
+  );
+  const hasBody = Boolean(axo?.content || axo?.tools?.length);
+
+  return (
+    <article className="axo-msg axo-msg-assistant">
+      {hasBody ? (
+        <MessagePrimitive.Root className="axo-assistant-bubble">
+          <MessagePrimitive.Parts components={ASSISTANT_COMPONENTS} />
+        </MessagePrimitive.Root>
+      ) : null}
+      {axo?.streaming && !axo.content ? (
+        <div className="chat-typing" role="status" aria-label="Axo is thinking">
+          <i />
+          <i />
+          <i />
+        </div>
+      ) : null}
+      {axo?.approval ? <ApprovalCard approval={axo.approval} onDecide={onDecide} /> : null}
+      {axo?.artifacts?.length
+        ? axo.artifacts.map((artifact) => (
+            <ArtifactScreenshotCard key={`${artifact.path}-${artifact.title}`} artifact={artifact} />
+          ))
+        : null}
+      {axo?.error ? (
+        <p className="axo-msg-error">
+          <TriangleAlert size={14} strokeWidth={1.9} />
+          {axo.error}
+        </p>
+      ) : null}
+    </article>
+  );
+}
 
 export function MessageList({
   messages,
+  streaming,
+  onSend,
+  onStop,
   onDecide,
 }: {
   messages: ChatMessage[];
+  streaming: boolean;
+  onSend: (text: string) => void | Promise<void>;
+  onStop: () => void;
   onDecide: (id: string, approve: boolean) => void;
 }) {
+  const sendRef = useRef(onSend);
+  sendRef.current = onSend;
+  const stopRef = useRef(onStop);
+  stopRef.current = onStop;
+
+  const onNew = useCallback(async (message: AppendMessage) => {
+    const text = message.content
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join("\n")
+      .trim();
+    if (text) await sendRef.current(text);
+  }, []);
+
+  const runtime = useExternalStoreRuntime<ChatMessage>({
+    messages,
+    convertMessage: convertAxoMessage,
+    isRunning: streaming,
+    onNew,
+    onCancel: async () => {
+      stopRef.current();
+    },
+  });
+
   return (
-    <div className="axo-thread">
-      {messages.map((message) =>
-        message.role === "user" ? (
-          <div key={message.id} className="axo-msg axo-msg-user">
-            <Bubble
-              placement="end"
-              variant="borderless"
-              rootClassName="axo-bubble-row"
-              content={message.content}
-              contentRender={(content) => (
-                <span className="axo-user-text">{String(content)}</span>
-              )}
-              styles={{
-                content: {
-                  background: "var(--user-bubble)",
-                  color: "#FFFFFF",
-                  borderRadius: "22px",
-                  padding: "11px 16px",
-                  maxWidth: "87%",
-                  fontSize: "16px",
-                  lineHeight: "1.45",
-                  boxShadow: "none",
-                },
-              }}
-            />
-          </div>
-        ) : (
-          <article key={message.id} className="axo-msg axo-msg-assistant">
-            {message.tools?.length ? <ToolLog tools={message.tools} /> : null}
-            {message.content ? (
-              <Bubble
-                placement="start"
-                variant="borderless"
-                rootClassName="axo-bubble-row"
-                streaming={Boolean(message.streaming)}
-                content={message.content}
-                contentRender={(content) => (
-                  <Markdown streaming={Boolean(message.streaming)}>
-                    {String(content)}
-                  </Markdown>
-                )}
-                styles={{
-                  content: {
-                    background: "var(--chat-gray)",
-                    color: "var(--ink)",
-                    borderRadius: "22px",
-                    padding: "11px 16px",
-                    maxWidth: "94%",
-                    fontSize: "16px",
-                    lineHeight: "1.5",
-                    boxShadow: "none",
-                  },
-                }}
-              />
-            ) : null}
-            {message.streaming && !message.content ? (
-              <div className="chat-typing" role="status" aria-label="Axo is thinking">
-                <i />
-                <i />
-                <i />
-              </div>
-            ) : null}
-            {message.approval ? (
-              <ApprovalCard approval={message.approval} onDecide={onDecide} />
-            ) : null}
-            {message.artifacts?.length
-              ? message.artifacts.map((artifact) => (
-                  <ArtifactScreenshotCard key={artifact.path} artifact={artifact} />
-                ))
-              : null}
-            {message.error ? (
-              <p className="axo-msg-error">
-                <TriangleAlert size={14} strokeWidth={1.9} />
-                {message.error}
-              </p>
-            ) : null}
-          </article>
-        ),
-      )}
-    </div>
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="axo-thread">
+        <ThreadPrimitive.Messages>
+          {({ message }) =>
+            message.role === "user" ? (
+              <AxoUserMessage />
+            ) : (
+              <AxoAssistantMessage onDecide={onDecide} />
+            )
+          }
+        </ThreadPrimitive.Messages>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
   );
 }
