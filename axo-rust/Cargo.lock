@@ -219,6 +219,7 @@ dependencies = [
  "axo-browser",
  "axo-skill-loader",
  "axo-verifier",
+ "axo-voice",
  "axo-workspace",
  "axum",
  "base64 0.22.1",
@@ -257,6 +258,17 @@ dependencies = [
  "axo-browser",
  "base64 0.22.1",
  "serde",
+]
+
+[[package]]
+name = "axo-voice"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

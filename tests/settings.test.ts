@@ -33,6 +33,10 @@ describe("settings", () => {
       engine: "full",
       strategy: "fastest",
       historyOpenHint: false,
+      pipecatUrl: "http://x",
+      voice: "ardi",
+      autoIncoming: false,
+      bargeIn: false,
     };
     writeSettings(next);
     expect(readSettings()).toEqual(next);

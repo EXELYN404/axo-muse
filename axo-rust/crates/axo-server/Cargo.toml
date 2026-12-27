@@ -30,6 +30,7 @@ axo-agent = { path = "../axo-agent" }
 axo-browser = { path = "../axo-browser" }
 axo-skill-loader = { path = "../axo-skill-loader" }
 axo-verifier = { path = "../axo-verifier" }
+axo-voice = { path = "../axo-voice" }
 axo-workspace = { path = "../axo-workspace" }
 
 [dev-dependencies]

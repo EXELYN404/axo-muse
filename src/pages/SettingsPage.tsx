@@ -354,6 +354,69 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
+        <p className="axo-kicker">AI Voice Call</p>
+        <div className="axo-card axo-settings-card">
+          <p className="axo-settings-hint">Pipecat Engine status</p>
+          <button
+            type="button"
+            className="axo-filter-pill"
+            onClick={async () => {
+              try {
+                const s = await api.voiceStatus(settings.pipecatUrl || undefined);
+                alert(`Pipecat: ${s.mode} (${s.pipecat_online ? "online" : "offline"})`);
+              } catch (e) {
+                alert((e as Error).message);
+              }
+            }}
+          >
+            Check status
+          </button>
+          <input
+            value={settings.pipecatUrl}
+            placeholder="Pipecat Server URL (optional)"
+            onChange={(e) => onChange({ pipecatUrl: e.target.value })}
+          />
+          <div className="axo-segmented" role="radiogroup" aria-label="Voice">
+            {(["gadis", "ardi", "ava"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={settings.voice === v}
+                data-active={settings.voice === v}
+                onClick={() => onChange({ voice: v })}
+              >
+                {v === "gadis" ? "Gadis" : v === "ardi" ? "Ardi" : "Ava"}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="axo-send"
+            onClick={() => void api.voiceTts("Halo, ini tes suara Axo.", settings.voice).catch(() => undefined)}
+          >
+            Tes Suara
+          </button>
+          <label>
+            <input
+              type="checkbox"
+              checked={settings.autoIncoming}
+              onChange={(e) => onChange({ autoIncoming: e.target.checked })}
+            />
+            Panggilan Masuk Otomatis dari Goals
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={settings.bargeIn}
+              onChange={(e) => onChange({ bargeIn: e.target.checked })}
+            />
+            Barge-In
+          </label>
+        </div>
+      </div>
+
+      <div className="axo-section">
         <p className="axo-kicker">About</p>
         <button type="button" className="axo-card axo-settings-link" onClick={onOpenAbout}>
           <span>

@@ -123,6 +123,17 @@ export const api = {
     request<{ path: string; frame: string }>(
       `/api/verifier/screenshot?path=${encodeURIComponent(path)}`,
     ),
+  voiceStatus: (pipecatUrl?: string) =>
+    request<{ pipecat_url: string; pipecat_online: boolean; mode: string; fallback: string }>(
+      `/api/voice/status${pipecatUrl ? `?pipecat_url=${encodeURIComponent(pipecatUrl)}` : ""}`,
+    ),
+  voiceTts: (text: string, voice: string) =>
+    request<{ ok: boolean; mode: string }>("/api/voice/tts", post({ text, voice })),
+  triggerIncoming: (reason: string, title: string) =>
+    request<{ triggered: boolean }>(
+      "/api/voice/trigger-incoming",
+      post({ reason, title }),
+    ),
   openChat: (body: ChatRequest, signal: AbortSignal) =>
     fetch("/v1/chat", { ...post(body), signal }),
 };

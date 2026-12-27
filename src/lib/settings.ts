@@ -1,11 +1,17 @@
 import type { ExecutionMode, RoutingStrategy } from "../../shared/types";
 
+export type VoiceChoice = "gadis" | "ardi" | "ava";
+
 export type Settings = {
   theme: "dark" | "light";
   execution: ExecutionMode;
   strategy: RoutingStrategy;
   engine: "zero-setup" | "full";
   historyOpenHint: boolean;
+  pipecatUrl: string;
+  voice: VoiceChoice;
+  autoIncoming: boolean;
+  bargeIn: boolean;
 };
 
 const KEY = "axo.settings.v1";
@@ -16,6 +22,10 @@ export const defaultSettings: Settings = {
   strategy: "balanced",
   engine: "zero-setup",
   historyOpenHint: true,
+  pipecatUrl: "",
+  voice: "gadis",
+  autoIncoming: true,
+  bargeIn: true,
 };
 
 export function readSettings(): Settings {
@@ -38,6 +48,11 @@ export function readSettings(): Settings {
         parsed.strategy === "reliable"
           ? parsed.strategy
           : "balanced",
+      voice:
+        parsed.voice === "ardi" || parsed.voice === "ava" ? parsed.voice : "gadis",
+      pipecatUrl: typeof parsed.pipecatUrl === "string" ? parsed.pipecatUrl : "",
+      autoIncoming: parsed.autoIncoming !== false,
+      bargeIn: parsed.bargeIn !== false,
     };
   } catch {
     return { ...defaultSettings };

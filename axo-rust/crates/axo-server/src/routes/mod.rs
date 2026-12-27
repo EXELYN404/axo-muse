@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod browser;
 pub mod chat;
+pub mod voice;
 pub mod workspace;
 
 use axum::http::StatusCode;
@@ -73,6 +74,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files/zip", get(workspace::file_zip))
         .route("/api/approvals/{id}", post(workspace::approve))
         .route("/api/verifier/screenshot", post(workspace::screenshot))
+        .route("/api/voice/status", get(voice::status))
+        .route("/api/voice/tts", post(voice::tts))
+        .route("/api/voice/trigger-incoming", post(voice::trigger_incoming))
         .route("/api/browser/open", post(browser::open))
         .route("/api/browser/interact", post(browser::interact))
         .route("/api/browser/frame", get(browser::frame))

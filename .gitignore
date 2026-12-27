@@ -10,6 +10,9 @@ references/
 screenshots/
 axo-rust/target/
 axo-rust/.cache/
+axo-voice-pipecat/.venv/
+axo-voice-pipecat/__pycache__/
+**/__pycache__/
 src-tauri/target/
 workspace/
 

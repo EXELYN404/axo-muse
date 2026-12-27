@@ -1,0 +1,4 @@
+pipecat-ai[websocket,silero,edge-tts,openai]
+fastapi
+uvicorn
+edge-tts
