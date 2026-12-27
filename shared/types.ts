@@ -37,6 +37,8 @@ export type Artifact = {
   title: string;
   kind: "html" | "markdown" | "image" | "pdf" | "sheet" | "slides" | "file";
   frame?: string;
+  clientRender?: boolean;
+  url?: string;
 };
 
 export type ChatMessage = {

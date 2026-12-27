@@ -24,15 +24,18 @@
     "@assistant-ui/react": "^0.16.0",
     "@assistant-ui/react-markdown": "^0.14.31",
     "@fontsource/dm-sans": "^5.3.0",
+    "docx-preview": "^0.4.1",
     "katex": "^0.19.3",
     "lucide-react": "^0.468.0",
+    "pptxviewjs": "^1.2.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-markdown": "^10.1.0",
     "react-syntax-highlighter": "^16.1.2",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math": "^6.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.1",

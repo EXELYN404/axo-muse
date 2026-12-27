@@ -137,7 +137,7 @@ pub async fn approve(
     let Some(path) = written else {
         return Ok(Json(json!({ "status": "approved" })));
     };
-    let frame = preview_frame(&state, &path);
+    let (frame, client_render, url) = preview_info(&state, &path);
     Ok(Json(json!({
         "status": "approved",
         "path": path,
@@ -145,7 +145,9 @@ pub async fn approve(
             "path": path,
             "title": path.rsplit('/').next().unwrap_or(&path),
             "kind": axo_agent::kind_for(&path),
-            "frame": frame
+            "frame": frame,
+            "clientRender": client_render,
+            "url": url
         }
     })))
 }
@@ -173,15 +175,42 @@ pub async fn screenshot(
     Ok(Json(json!({ "path": query.path, "frame": frame })))
 }
 
-fn preview_frame(state: &AppState, path: &str) -> Option<String> {
-    let absolute = state.workspace.safe_path(path).ok()?;
-    axo_verifier::screenshot_data_url(
-        &absolute,
-        state.screenshot_width(),
-        state.screenshot_height(),
-        &state.preview_dir(),
-    )
-    .ok()
+fn preview_info(state: &AppState, path: &str) -> (Option<String>, Option<bool>, Option<String>) {
+    let absolute = match state.workspace.safe_path(path) {
+        Ok(value) => value,
+        Err(_) => return (None, None, None),
+    };
+    let preview_dir = state.preview_dir();
+    if axo_verifier::is_office(&absolute) {
+        if axo_verifier::has_soffice() {
+            let pdf_path = axo_verifier::convert_office_to_pdf(&absolute, &preview_dir).ok();
+            let frame = pdf_path.as_ref().and_then(|pdf| {
+                axo_verifier::screenshot_data_url(
+                    pdf,
+                    state.screenshot_width(),
+                    state.screenshot_height(),
+                    &preview_dir,
+                )
+                .ok()
+            });
+            (frame, None, None)
+        } else {
+            let url = Some(format!(
+                "/api/files/manifest?path={}",
+                percent_encoding::utf8_percent_encode(path, percent_encoding::NON_ALPHANUMERIC)
+            ));
+            (None, Some(true), url)
+        }
+    } else {
+        let frame = axo_verifier::screenshot_data_url(
+            &absolute,
+            state.screenshot_width(),
+            state.screenshot_height(),
+            &preview_dir,
+        )
+        .ok();
+        (frame, None, None)
+    }
 }
 
 pub fn content_type(path: &str) -> String {
@@ -197,6 +226,9 @@ pub fn content_type(path: &str) -> String {
         "webp" => "image/webp",
         "pdf" => "application/pdf",
         "csv" => "text/csv; charset=utf-8",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         _ => "text/plain; charset=utf-8",
     }
     .to_string()

@@ -87,6 +87,10 @@ pub struct ArtifactPayload {
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<String>,
+    #[serde(rename = "clientRender", skip_serializing_if = "Option::is_none")]
+    pub client_render: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -527,15 +531,44 @@ impl Engine {
                     continue;
                 }
                 let absolute = workspace.safe_path(&block.path).ok();
-                let frame = absolute.as_ref().and_then(|path| {
-                    axo_verifier::screenshot_data_url(
-                        path,
-                        axo_verifier::DEFAULT_WIDTH,
-                        axo_verifier::DEFAULT_HEIGHT,
-                        &preview_dir,
-                    )
-                    .ok()
-                });
+                let (frame, client_render) = if axo_verifier::is_office(&absolute.clone().unwrap_or_default()) {
+                    if axo_verifier::has_soffice() {
+                        let pdf_path = absolute.as_ref().and_then(|path| {
+                            axo_verifier::convert_office_to_pdf(path, &preview_dir).ok()
+                        });
+                        let frame = pdf_path.as_ref().and_then(|path| {
+                            axo_verifier::screenshot_data_url(
+                                path,
+                                axo_verifier::DEFAULT_WIDTH,
+                                axo_verifier::DEFAULT_HEIGHT,
+                                &preview_dir,
+                            )
+                            .ok()
+                        });
+                        (frame, false)
+                    } else {
+                        (None, true)
+                    }
+                } else {
+                    let frame = absolute.as_ref().and_then(|path| {
+                        axo_verifier::screenshot_data_url(
+                            path,
+                            axo_verifier::DEFAULT_WIDTH,
+                            axo_verifier::DEFAULT_HEIGHT,
+                            &preview_dir,
+                        )
+                        .ok()
+                    });
+                    (frame, false)
+                };
+                let url = if client_render {
+                    Some(format!(
+                        "/api/files/manifest?path={}",
+                        percent_encoding::utf8_percent_encode(&block.path, percent_encoding::NON_ALPHANUMERIC)
+                    ))
+                } else {
+                    None
+                };
                 emit(ChatEvent::Artifact {
                     artifact: ArtifactPayload {
                         path: block.path.clone(),
@@ -547,6 +580,8 @@ impl Engine {
                             .to_string(),
                         kind: kind_for(&block.path).to_string(),
                         frame,
+                        client_render: if client_render { Some(true) } else { None },
+                        url,
                     },
                 });
             }

@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from "react";
+import { renderAsync } from "docx-preview";
+import * as XLSX from "xlsx";
+import { PPTXViewer } from "pptxviewjs";
+import { api } from "../lib/api";
+
+type Props = { path: string; url?: string };
+
+function useArrayBuffer(url: string) {
+  const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setBuffer(null);
+    setError(null);
+    fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((data) => {
+        if (!cancelled) setBuffer(data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+  return { buffer, error };
+}
+
+function DocxPreview({ url }: { url: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { buffer, error } = useArrayBuffer(url);
+  useEffect(() => {
+    if (!buffer || !containerRef.current) return;
+    const container = containerRef.current;
+    container.innerHTML = "";
+    let cancelled = false;
+    renderAsync(buffer, container).catch(() => {
+      if (!cancelled) container.textContent = "Could not render this document.";
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [buffer]);
+  if (error) return <div className="axo-binary-error">{error}</div>;
+  if (!buffer) return <div className="axo-binary-loading">Loading document…</div>;
+  return <div ref={containerRef} className="axo-binary-preview axo-docx-preview" />;
+}
+
+function XlsxPreview({ url }: { url: string }) {
+  const { buffer, error } = useArrayBuffer(url);
+  const [html, setHtml] = useState<string>("");
+  useEffect(() => {
+    if (!buffer) return;
+    try {
+      const workbook = XLSX.read(buffer, { type: "array" });
+      const firstSheet = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[firstSheet];
+      setHtml(XLSX.utils.sheet_to_html(sheet));
+    } catch {
+      setHtml("");
+    }
+  }, [buffer]);
+  if (error) return <div className="axo-binary-error">{error}</div>;
+  if (!buffer) return <div className="axo-binary-loading">Loading sheet…</div>;
+  if (!html) return <div className="axo-binary-loading">Rendering sheet…</div>;
+  return (
+    <div
+      className="axo-binary-preview axo-xlsx-preview"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+function PptxPreview({ url }: { url: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const viewerRef = useRef<InstanceType<typeof PPTXViewer> | null>(null);
+  const { buffer, error } = useArrayBuffer(url);
+  const [slideCount, setSlideCount] = useState(0);
+  const [current, setCurrent] = useState(0);
+
+  useEffect(() => {
+    if (!buffer || !canvasRef.current) return;
+    let cancelled = false;
+    const viewer = new PPTXViewer({ canvas: canvasRef.current });
+    viewerRef.current = viewer;
+    viewer
+      .loadFile(buffer)
+      .then(() => {
+        if (cancelled) return;
+        setSlideCount(viewer.getSlideCount());
+        setCurrent(0);
+        return viewer.render(canvasRef.current, { slideIndex: 0 });
+      })
+      .catch(() => {
+        if (!cancelled && canvasRef.current) {
+          const ctx = canvasRef.current.getContext("2d");
+          ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+        }
+      });
+    return () => {
+      cancelled = true;
+      viewer.destroy();
+      viewerRef.current = null;
+    };
+  }, [buffer]);
+
+  const go = async (index: number) => {
+    const viewer = viewerRef.current;
+    const canvas = canvasRef.current;
+    if (!viewer || !canvas) return;
+    const next = Math.max(0, Math.min(slideCount - 1, index));
+    await viewer.render(canvas, { slideIndex: next });
+    setCurrent(next);
+  };
+
+  if (error) return <div className="axo-binary-error">{error}</div>;
+  if (!buffer) return <div className="axo-binary-loading">Loading slides…</div>;
+  return (
+    <div className="axo-binary-preview axo-pptx-preview">
+      <canvas ref={canvasRef} width={960} height={540} />
+      {slideCount > 1 ? (
+        <div className="axo-pptx-nav">
+          <button type="button" onClick={() => void go(current - 1)} disabled={current <= 0}>
+            Prev
+          </button>
+          <span>
+            {current + 1} / {slideCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => void go(current + 1)}
+            disabled={current >= slideCount - 1}
+          >
+            Next
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function BinaryPreview({ path, url }: Props) {
+  const resolvedUrl = url || api.fileUrl(path);
+  const ext = path.split(".").pop()?.toLowerCase();
+  if (ext === "pdf") {
+    return (
+      <iframe
+        className="axo-preview-frame"
+        title={path}
+        src={resolvedUrl}
+      />
+    );
+  }
+  if (ext === "docx") return <DocxPreview url={resolvedUrl} />;
+  if (ext === "xlsx" || ext === "csv") return <XlsxPreview url={resolvedUrl} />;
+  if (ext === "pptx") return <PptxPreview url={resolvedUrl} />;
+  return <div className="axo-binary-loading">No preview available.</div>;
+}

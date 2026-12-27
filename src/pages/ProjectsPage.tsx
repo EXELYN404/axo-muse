@@ -2,6 +2,7 @@ import { Download, FileArchive, FolderClosed, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectFile } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
+import { BinaryPreview } from "../components/BinaryPreview";
 import { api } from "../lib/api";
 
 type Filter = "all" | "documents" | "code" | "images";
@@ -89,6 +90,12 @@ export function ProjectsPage() {
   }, [active]);
 
   const openFile = useCallback(async (path: string) => {
+    const ext = path.split(".").pop()?.toLowerCase() ?? "";
+    const binary = ["docx", "xlsx", "pptx", "pdf", "csv"].includes(ext);
+    if (binary) {
+      setPreview({ path, content: "" });
+      return;
+    }
     try {
       const file = await api.fileText(path);
       setPreview({ path: file.path, content: file.content });
@@ -242,6 +249,12 @@ export function ProjectsPage() {
                   ) : preview.path.endsWith(".md") ? (
                     <div className="axo-preview-body">
                       <Markdown>{preview.content}</Markdown>
+                    </div>
+                  ) : [".docx", ".xlsx", ".pptx", ".pdf", ".csv"].some((ext) =>
+                      preview.path.endsWith(ext),
+                    ) ? (
+                    <div className="axo-preview-body">
+                      <BinaryPreview path={preview.path} />
                     </div>
                   ) : (
                     <pre className="axo-preview-code">{preview.content}</pre>

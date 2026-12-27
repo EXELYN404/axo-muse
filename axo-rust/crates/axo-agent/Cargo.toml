@@ -17,6 +17,7 @@ base64.workspace = true
 aes-gcm.workspace = true
 uuid.workspace = true
 url.workspace = true
+percent-encoding.workspace = true
 axo-workspace = { path = "../axo-workspace" }
 axo-verifier = { path = "../axo-verifier" }
 office-sdk = { version = "0.7", default-features = false, features = ["report"] }

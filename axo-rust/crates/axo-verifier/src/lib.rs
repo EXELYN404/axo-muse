@@ -70,6 +70,103 @@ pub fn screenshot_data_url(path: &Path, width: u32, height: u32, out_dir: &Path)
     Ok(format!("data:image/png;base64,{}", B64.encode(bytes)))
 }
 
+/// True when the extension is an Office document we can convert with LibreOffice.
+pub fn is_office(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_lowercase())
+            .as_deref(),
+        Some("docx") | Some("xlsx") | Some("pptx")
+    )
+}
+
+/// Locates a LibreOffice/soffice binary if one is installed.
+pub fn soffice_binary() -> Option<PathBuf> {
+    if let Ok(value) = std::env::var("AXO_SOFFICE") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            let candidate = PathBuf::from(trimmed);
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+    }
+    for name in ["soffice", "libreoffice", "localc"] {
+        if let Ok(output) = Command::new("which").arg(name).output() {
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !path.is_empty() {
+                    let candidate = PathBuf::from(path);
+                    if candidate.exists() {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+    // Common absolute locations.
+    for candidate in [
+        "/usr/bin/soffice",
+        "/usr/bin/libreoffice",
+        "/usr/lib/libreoffice/program/soffice",
+    ] {
+        let path = PathBuf::from(candidate);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+pub fn has_soffice() -> bool {
+    soffice_binary().is_some()
+}
+
+/// Converts an Office document to PDF using LibreOffice headless. Returns the
+/// path of the produced PDF (in `out_dir`). Returns an error when soffice is
+/// missing or conversion fails.
+pub fn convert_office_to_pdf(input: &Path, out_dir: &Path) -> Result<PathBuf> {
+    if !input.exists() {
+        bail!("{} does not exist", input.display());
+    }
+    if !is_office(input) {
+        bail!("{} is not an office document", input.display());
+    }
+    let soffice = soffice_binary().context("soffice is not available")?;
+    fs::create_dir_all(out_dir)?;
+    let profile = out_dir.join("soffice-profile");
+    let _ = fs::create_dir_all(&profile);
+    let status = Command::new(&soffice)
+        .arg("--headless")
+        .arg("--invisible")
+        .arg("--nofirststartwizard")
+        .arg(format!("-env:UserInstallation=file://{}", profile.display()))
+        .arg("--convert-to")
+        .arg("pdf")
+        .arg("--outdir")
+        .arg(out_dir)
+        .arg(input)
+        .status()
+        .context("running soffice for conversion")?;
+    if !status.success() {
+        bail!("soffice could not convert {}", input.display());
+    }
+    let stem = input
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("document");
+    let pdf = out_dir.join(format!("{stem}.pdf"));
+    for _ in 0..50 {
+        if pdf.exists() {
+            return Ok(pdf);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    bail!("the converted PDF was not written")
+}
+
+
 fn stamp(path: &Path) -> String {
     let modified = fs::metadata(path)
         .and_then(|metadata| metadata.modified())
