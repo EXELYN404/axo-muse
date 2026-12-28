@@ -15,6 +15,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   NODE_VERSION: "22"
+  # Pinned by repository variables so a released build verifies Axo Pass claims
+  # against the deployed Cloudflare Worker without a source change.
+  AXO_CLAIM_PUBLIC_KEY: ${{ vars.AXO_CLAIM_PUBLIC_KEY }}
+  AXO_VERIFIER_URL: ${{ vars.AXO_VERIFIER_URL }}
 
 jobs:
   build-android-apk:

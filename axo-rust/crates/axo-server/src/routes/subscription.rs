@@ -34,12 +34,16 @@ struct ClaimRequest<'a> {
     device_id: &'a str,
 }
 
+/// A release build pins the deployed Worker with `AXO_VERIFIER_URL`; a runtime
+/// variable still wins, so a self-hosted verifier needs no rebuild.
 fn verifier_url() -> Result<String, ApiError> {
-    match std::env::var("AXO_VERIFIER_URL") {
-        Ok(value) if !value.trim().is_empty() => {
-            Ok(value.trim().trim_end_matches('/').to_string())
-        }
-        _ => Err(ApiError::new(
+    let configured = std::env::var("AXO_VERIFIER_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| option_env!("AXO_VERIFIER_URL").map(str::to_string));
+    match configured {
+        Some(value) => Ok(value.trim().trim_end_matches('/').to_string()),
+        None => Err(ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "activation needs the claim verifier; set AXO_VERIFIER_URL",
         )),

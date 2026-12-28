@@ -20,3 +20,7 @@ workspace/
 .openhands/
 src-tauri/plugins/*/android/.tauri/
 src-tauri/plugins/*/android/build/
+
+# Cloudflare Worker
+cloudflare-worker/.wrangler/
+cloudflare-worker/dist/
