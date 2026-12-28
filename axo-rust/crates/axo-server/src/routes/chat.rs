@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use tokio::sync::mpsc;
 
+use crate::research;
 use crate::AppState;
 
 pub async fn chat(
@@ -31,6 +32,7 @@ pub async fn chat(
     let council = request.council;
     let pro = council_allowed(&state);
     let memory = state.memory.clone();
+    let search_paths = state.browser.search_paths().to_vec();
     tokio::spawn(async move {
         if council && !pro {
             let _ = sender.send(axo_agent::ChatEvent::Error {
@@ -73,6 +75,37 @@ pub async fn chat(
                 ms: None,
             });
         }
+        // Research mode opens real pages; the model then answers from them.
+        let research_context = if request.mode == "research" && !query.trim().is_empty() {
+            let _ = sender.send(axo_agent::ChatEvent::Tool {
+                id: "browser-research".to_string(),
+                name: "browser".to_string(),
+                status: "running".to_string(),
+                detail: Some("opening live pages".to_string()),
+                ms: None,
+            });
+            let started = std::time::Instant::now();
+            let sources = research::gather(&query, &search_paths).await;
+            let detail = if sources.is_empty() {
+                "no page could be opened".to_string()
+            } else {
+                sources
+                    .iter()
+                    .map(|source| source.url.clone())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
+            let _ = sender.send(axo_agent::ChatEvent::Tool {
+                id: "browser-research".to_string(),
+                name: "browser".to_string(),
+                status: "done".to_string(),
+                detail: Some(detail),
+                ms: Some(started.elapsed().as_millis() as u64),
+            });
+            research::context(&sources)
+        } else {
+            None
+        };
         let memory_context = memory.context_for(&query, 6).unwrap_or(None);
         if memory_context.is_some() {
             let _ = sender.send(axo_agent::ChatEvent::Tool {
@@ -83,7 +116,7 @@ pub async fn chat(
                 ms: None,
             });
         }
-        let context = [skill_context, workspace_context, memory_context]
+        let context = [skill_context, workspace_context, memory_context, research_context]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()

@@ -56,6 +56,13 @@ pub struct PageState {
     pub title: String,
 }
 
+/// One anchor on the current page, for readers that need to follow links.
+#[derive(Debug, Clone, Default)]
+pub struct Link {
+    pub href: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Interaction {
     #[serde(default)]
@@ -346,6 +353,37 @@ impl BrowserSession {
         let parsed: serde_json::Value =
             serde_json::from_str(value.as_str().unwrap_or("{}")).unwrap_or_default();
         Ok(parsed["text"].as_str().unwrap_or_default().to_string())
+    }
+
+    /// Anchors matching `selector`, in document order, bounded by `limit`.
+    pub async fn links(&self, selector: &str, limit: usize) -> Result<Vec<Link>> {
+        let script = format!(
+            "JSON.stringify([...document.querySelectorAll({selector})].slice(0, {limit}).map((a) => ({{\
+                href: a.href || '', text: (a.textContent || '').trim().slice(0, 160)}})))",
+            selector = serde_json::to_string(selector).unwrap_or_else(|_| "\"a\"".to_string()),
+            limit = limit,
+        );
+        let value = self.cdp.evaluate(&script).await?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(value.as_str().unwrap_or("[]")).unwrap_or_default();
+        Ok(parsed
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let href = item["href"].as_str().unwrap_or_default().to_string();
+                        if href.is_empty() {
+                            return None;
+                        }
+                        Some(Link {
+                            href,
+                            text: item["text"].as_str().unwrap_or_default().to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     pub async fn state(&self) -> Result<PageState> {
@@ -833,6 +871,12 @@ impl BrowserManager {
 
     pub fn profile(&self) -> &Path {
         &self.profile
+    }
+
+    /// Folders that may hold a downloaded engine binary, so an isolated session
+    /// (research) finds the same engine the Browser tab uses.
+    pub fn search_paths(&self) -> &[PathBuf] {
+        &self.search
     }
 
     /// Engines with a binary on this machine, in preference order.
