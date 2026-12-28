@@ -1,0 +1,138 @@
+/* Clipboard companion: a small floating panel above the bottom tabs. */
+.axo-companion-trigger {
+  position: fixed;
+  right: 18px;
+  bottom: calc(var(--tabbar-height, 72px) + 16px);
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--card-bg);
+  color: var(--ink-soft);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.axo-companion-trigger:hover {
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.axo-companion {
+  position: fixed;
+  right: 18px;
+  bottom: calc(var(--tabbar-height, 72px) + 16px);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-border);
+  background: var(--card-bg);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(16px);
+}
+
+.axo-companion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.axo-companion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.axo-companion-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.axo-companion textarea {
+  resize: vertical;
+  min-height: 76px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.axo-companion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.axo-companion-chip {
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.axo-companion-chip:hover:not(:disabled) {
+  color: var(--accent-ink);
+  border-color: var(--glass-border);
+}
+
+.axo-companion-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.axo-companion-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.axo-companion-result p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.axo-companion-open {
+  align-self: flex-start;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .axo-companion {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

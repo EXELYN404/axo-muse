@@ -89,15 +89,15 @@ pub async fn chat(
             .collect::<Vec<_>>()
             .join("\n\n");
         let context = (!context.trim().is_empty()).then_some(context);
+        // Only what the person said is a fact about them; the reply never is.
+        if let Err(error) = memory.ingest(&query, "chat", Some(&session_id)) {
+            tracing::warn!(%error, "memory ingest failed");
+        }
         let mut emit = |event: axo_agent::ChatEvent| {
             let _ = sender.send(event);
         };
         tracing::info!(session = %session_id, mode = %request.mode, "chat request");
         engine.chat(request, context, &workspace, &mut emit).await;
-        // Only what the person said is a fact about them; the reply never is.
-        if let Err(error) = memory.ingest(&query, "chat", Some(&session_id)) {
-            tracing::warn!(%error, "memory ingest failed");
-        }
     });
 
     let stream = async_stream::stream! {

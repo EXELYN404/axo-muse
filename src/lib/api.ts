@@ -101,6 +101,11 @@ export const api = {
     request<{ name: string; files: ProjectsResponse["projects"][number]["files"] }>(
       `/api/projects/${encodeURIComponent(name)}`,
     ),
+  quickAction: (action: string, text: string) =>
+    request<{ action: string; result: string; saved?: boolean }>(
+      "/api/companion/quick",
+      post({ action, text }),
+    ),
   memory: (query = "") =>
     request<{ facts: MemoryFact[]; count: number }>(
       `/api/memory${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`,

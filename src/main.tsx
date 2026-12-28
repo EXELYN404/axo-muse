@@ -15,6 +15,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/call.css";
 import "./styles/chat.css";
+import "./styles/companion.css";
 import "./styles/drawer.css";
 import "./styles/overlay-preview.css";
 import "./styles/pages.css";

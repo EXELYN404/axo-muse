@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod browser;
 pub mod canvas;
+pub mod companion;
 pub mod memory;
 pub mod chat;
 pub mod subscription;
@@ -77,6 +78,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files/download", get(workspace::file_download))
         .route("/api/files/zip", get(workspace::file_zip))
         .route("/api/canvas/revise", post(canvas::revise))
+        .route("/api/companion/quick", post(companion::quick))
         .route("/api/memory", get(memory::list).post(memory::add))
         .route(
             "/api/memory/{id}",

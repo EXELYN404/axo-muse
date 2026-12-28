@@ -505,8 +505,13 @@
 
 .axo-memory-add {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.axo-memory-add input {
+  flex: 1 1 150px;
 }
 
 .axo-memory-add select {

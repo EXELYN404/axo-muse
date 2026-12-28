@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { ClipboardPaste, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { ModeId, Session } from "../shared/types";
 import { BottomNav, TABS, type TabId } from "./components/BottomNav";
@@ -16,6 +16,7 @@ import { followStagedBundle } from "./lib/updater";
 import { useVoiceCall } from "./lib/voice-call";
 import { AboutPage } from "./pages/AboutPage";
 import { BrowserPage } from "./pages/BrowserPage";
+import { ClipboardCompanion } from "./components/ClipboardCompanion";
 import { ChatPage } from "./pages/ChatPage";
 import { GoalsPage } from "./pages/GoalsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -36,6 +37,9 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [chatKey, setChatKey] = useState(0);
   const [seed, setSeed] = useState<string | null>(null);
+  const [companion, setCompanion] = useState(
+    () => new URLSearchParams(window.location.search).get("companion") === "1",
+  );
   const [chatEmpty, setChatEmpty] = useState(true);
   const [focusPlan, setFocusPlan] = useState(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
@@ -151,6 +155,15 @@ export default function App() {
     },
     [go],
   );
+
+  useEffect(() => {
+    const onUseInChat = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      if (text) useInChat(text);
+    };
+    window.addEventListener("axo-use-in-chat", onUseInChat);
+    return () => window.removeEventListener("axo-use-in-chat", onUseInChat);
+  }, [useInChat]);
 
   const chatVisible = tab === "chat" && !about;
   // One mascot at a time: the empty Chat screen shows the large mascot in the
@@ -289,6 +302,20 @@ export default function App() {
       />
 
       <BottomNav tab={about ? "settings" : tab} onSelect={go} />
+
+      {companion ? (
+        <ClipboardCompanion onClose={() => setCompanion(false)} />
+      ) : (
+        <button
+          type="button"
+          className="axo-companion-trigger"
+          onClick={() => setCompanion(true)}
+          aria-label="Open clipboard quick actions"
+          title="Quick actions · summarise, reply, remember what you copy"
+        >
+          <ClipboardPaste size={16} strokeWidth={1.8} />
+        </button>
+      )}
 
       <HistoryDrawer
         open={drawer}
