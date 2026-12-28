@@ -30,7 +30,7 @@ const ACTIVITY_LABEL: Record<CallActivity, string> = {
 
 function statusLine(state: CallState) {
   if (state.phase === "dialing") return "Memanggil…";
-  if (state.phase === "ringing") return "Berdering…";
+  if (state.phase === "ringing") return "Menyambungkan…";
   return formatDuration(state.seconds);
 }
 

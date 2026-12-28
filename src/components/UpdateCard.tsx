@@ -1,6 +1,7 @@
 import { ArrowDownToLine, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { SubscriptionTier, UpdateCheck, UpdateInstalled } from "../../shared/types";
+import { uiCopy, type Language } from "../lib/locale";
 import { APP_VERSION } from "../lib/version";
 import {
   applyUpdate,
@@ -17,7 +18,8 @@ const SILENT_KEY = "axo.update.silent";
  * banner and presses the button. Both finish with a reload, which is the whole
  * point: no uninstall, no store, no GitHub tab.
  */
-export function UpdateCard({ tier }: { tier: SubscriptionTier }) {
+export function UpdateCard({ tier, language = "en" }: { tier: SubscriptionTier; language?: Language }) {
+  const ui = uiCopy(language);
   const channel = channelFor(tier);
   const [check, setCheck] = useState<UpdateCheck | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,7 +156,7 @@ export function UpdateCard({ tier }: { tier: SubscriptionTier }) {
         ) : (
           <RefreshCw size={12} strokeWidth={1.6} aria-hidden="true" />
         )}
-        Periksa Pembaruan
+        {ui.checkUpdates}
       </button>
 
       {error ? <p className="axo-settings-error">{error}</p> : null}

@@ -106,6 +106,34 @@ export function planCopy(language: Language): PlanCopy {
   };
 }
 
+/**
+ * Small interface strings that sit beside the plan card. Keeping them here means
+ * an English build never shows an Indonesian label and the reverse.
+ */
+export type UiCopy = {
+  testVoice: string;
+  autoIncoming: string;
+  bargeIn: string;
+  checkUpdates: string;
+};
+
+export function uiCopy(language: Language): UiCopy {
+  if (language === "id") {
+    return {
+      testVoice: "Tes Suara",
+      autoIncoming: "Panggilan Masuk Otomatis dari Goals",
+      bargeIn: "Barge-In",
+      checkUpdates: "Periksa Pembaruan",
+    };
+  }
+  return {
+    testVoice: "Test voice",
+    autoIncoming: "Incoming calls from Goals",
+    bargeIn: "Barge-in",
+    checkUpdates: "Check for updates",
+  };
+}
+
 export function pillLabel(status: SubscriptionStatus | null, language: Language) {
   const copy = planCopy(language);
   if (status?.tier === "pro") return { tier: "pro" as const, text: "Axo Pro", hint: "" };

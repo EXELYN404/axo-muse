@@ -543,3 +543,56 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Voice options read as quiet switches, not as the browser's blue checkbox. */
+.axo-voice-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.axo-voice-switches label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.axo-voice-switches input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--line-soft);
+  transition: background 160ms ease, border-color 160ms ease;
+  cursor: pointer;
+}
+
+.axo-voice-switches input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
+  transition: transform 160ms ease;
+}
+
+.axo-voice-switches input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.axo-voice-switches input[type="checkbox"]:checked::after {
+  transform: translateX(14px);
+}

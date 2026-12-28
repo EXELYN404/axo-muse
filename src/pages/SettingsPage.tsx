@@ -23,7 +23,7 @@ import { MemoryVault } from "../components/MemoryVault";
 import { PlanCard } from "../components/PlanCard";
 import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
-import { resolveLanguage } from "../lib/locale";
+import { resolveLanguage, uiCopy } from "../lib/locale";
 import { focusPlanCard } from "../lib/subscription";
 import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
@@ -90,6 +90,7 @@ export function SettingsPage({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const language = resolveLanguage(settings.language);
+  const ui = uiCopy(language);
 
   const load = useCallback(async () => {
     try {
@@ -448,7 +449,7 @@ export function SettingsPage({
             className="axo-send"
             onClick={() => void api.voiceTts("Halo, ini tes suara Axo.", settings.voice).catch(() => undefined)}
           >
-            Tes Suara
+            {ui.testVoice}
           </button>
           <div className="axo-ringtones" role="radiogroup" aria-label="Nada dering">
             {RINGTONES.map((tone) => (
@@ -480,28 +481,30 @@ export function SettingsPage({
               </div>
             ))}
           </div>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.autoIncoming}
-              onChange={(e) => onChange({ autoIncoming: e.target.checked })}
-            />
-            Panggilan Masuk Otomatis dari Goals
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.bargeIn}
-              onChange={(e) => onChange({ bargeIn: e.target.checked })}
-            />
-            Barge-In
-          </label>
+          <div className="axo-voice-switches">
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.autoIncoming}
+                onChange={(e) => onChange({ autoIncoming: e.target.checked })}
+              />
+              <span>{ui.autoIncoming}</span>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.bargeIn}
+                onChange={(e) => onChange({ bargeIn: e.target.checked })}
+              />
+              <span>{ui.bargeIn}</span>
+            </label>
+          </div>
         </div>
       </div>
 
       <div className="axo-section">
         <p className="axo-kicker">Updates</p>
-        <UpdateCard tier={subscription?.tier ?? "free"} />
+        <UpdateCard tier={subscription?.tier ?? "free"} language={language} />
       </div>
 
       <div className="axo-section">
