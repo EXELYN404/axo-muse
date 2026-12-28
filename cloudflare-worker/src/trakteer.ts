@@ -21,14 +21,21 @@ export function normalize(value: string): string {
   return [...value].filter((char) => /[0-9a-z]/i.test(char)).join("").toUpperCase();
 }
 
+/**
+ * The live API answers `{status, result: {data: [...], meta: {pagination}}}`, while
+ * fixtures and older shapes use `supports` or a bare array, so accept all of them.
+ */
+export function supportsOf(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  const body = payload as { result?: unknown; supports?: unknown; data?: unknown } | null;
+  const result = body?.result as { supports?: unknown; data?: unknown } | undefined;
+  const candidates = [result?.supports, result?.data, body?.supports, body?.data];
+  const rows = candidates.find((value) => Array.isArray(value));
+  return (rows as unknown[] | undefined) ?? [];
+}
+
 export function parseSupports(payload: unknown): Support[] {
-  const rows = Array.isArray(payload)
-    ? payload
-    : (payload as { result?: { supports?: unknown[] } })?.result?.supports ??
-      (payload as { supports?: unknown[] })?.supports ??
-      (payload as { data?: unknown[] })?.data ??
-      [];
-  if (!Array.isArray(rows)) return [];
+  const rows = supportsOf(payload);
   return rows.map((row) => {
     const item = row as Record<string, unknown>;
     const pick = (...keys: string[]): unknown => {

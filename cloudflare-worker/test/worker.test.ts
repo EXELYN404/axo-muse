@@ -88,9 +88,23 @@ describe("claims", () => {
 
 describe("trakteer", () => {
   it("reads the nested result.supports payload and computes the amount", () => {
-    const rows = parseSupports({ result: { supports: [supportRow()] } });
+    const rows = parseSupports({
+      status: true,
+      status_code: 200,
+      result: { data: [supportRow()], meta: { pagination: { total: 1 } } },
+    });
     expect(rows).toHaveLength(1);
     expect(rows[0]?.order_id).toBe("TRK-2026-0001");
+    expect(rows[0]?.total).toBe(40000);
+  });
+
+  it("reads the shape the live API returns", () => {
+    const rows = parseSupports({
+      status: true,
+      status_code: 200,
+      result: { data: [supportRow()], meta: { pagination: { total: 1, per_page: 25 } } },
+    });
+    expect(rows).toHaveLength(1);
     expect(rows[0]?.total).toBe(40000);
   });
 
