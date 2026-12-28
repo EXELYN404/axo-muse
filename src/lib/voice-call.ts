@@ -8,6 +8,22 @@ import { openUpgrade } from "./subscription";
 import type { Settings } from "./settings";
 import { appendDelta, readSSE } from "./stream";
 
+type AxoTtsBridge = {
+  speak(text: string): void;
+  cancel(): void;
+  isReady(): boolean;
+};
+
+declare global {
+  interface Window {
+    AxoTts?: AxoTtsBridge;
+  }
+}
+
+function nativeTtsAvailable(): boolean {
+  return typeof window !== "undefined" && typeof window.AxoTts?.speak === "function";
+}
+
 export type CallPhase = "idle" | "incoming" | "dialing" | "ringing" | "connected" | "ended";
 export type CallActivity = "listening" | "thinking" | "speaking";
 export type CallDirection = "outgoing" | "incoming";
@@ -177,6 +193,15 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
     const line = text.trim();
     if (!line) return;
     dispatch({ type: "reply", text: line });
+    if (nativeTtsAvailable()) {
+      dispatch({ type: "activity", activity: "speaking" });
+      try {
+        window.AxoTts!.speak(line.slice(0, 900));
+      } catch (error) {
+        dispatch({ type: "activity", activity: "listening" });
+      }
+      return;
+    }
     const synth = window.speechSynthesis;
     if (!synth) {
       dispatch({ type: "activity", activity: "listening" });
@@ -186,8 +211,6 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
     const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
     utterance.lang = "id-ID";
     utterance.rate = 1.03;
-    // On Android WebView voices load asynchronously; prefer Indonesian, fall
-    // back to any available voice so Axo actually speaks instead of staying silent.
     let voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith("id"));
     if (!voice) voice = synth.getVoices()[0];
     if (voice) utterance.voice = voice;
@@ -203,38 +226,20 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
 
   speakRef.current = speak;
 
-  // Android WebView loads TTS voices asynchronously; re-resolve the voice
-  // whenever the voice list changes so Axo speaks on the first utterance.
+  // Listen for native Android TTS start/end events so the call UI reflects
+  // speaking state when running inside the Android WebView.
   useEffect(() => {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    const onVoicesChanged = () => {
-      speakRef.current = (text: string) => {
-        const line = text.trim();
-        if (!line) return;
-        dispatch({ type: "reply", text: line });
-        synth.cancel();
-        const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
-        utterance.lang = "id-ID";
-        utterance.rate = 1.03;
-        const voices = synth.getVoices();
-        let voice = voices.find((v) => v.lang?.toLowerCase().startsWith("id"));
-        if (!voice) voice = voices[0];
-        if (voice) utterance.voice = voice;
-        utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
-        utterance.onboundary = () => setPulse((value) => value + 1);
-        utterance.onend = () => {
-          setPulse(0);
-          dispatch({ type: "activity", activity: "listening" });
-        };
-        utterance.onerror = () => dispatch({ type: "activity", activity: "listening" });
-        synth.speak(utterance);
-      };
+    const onStart = () => dispatch({ type: "activity", activity: "speaking" });
+    const onEnd = () => {
+      setPulse(0);
+      dispatch({ type: "activity", activity: "listening" });
     };
-    synth.addEventListener("voiceschanged", onVoicesChanged, { once: true });
-    // Kick off an async load in case voices haven't populated yet.
-    void synth.getVoices();
-    return () => synth.removeEventListener("voiceschanged", onVoicesChanged);
+    window.addEventListener("axo-tts-start", onStart);
+    window.addEventListener("axo-tts-end", onEnd);
+    return () => {
+      window.removeEventListener("axo-tts-start", onStart);
+      window.removeEventListener("axo-tts-end", onEnd);
+    };
   }, []);
 
   const ask = useCallback(
@@ -245,6 +250,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       // Barge-in: the person speaking cuts Axo off mid-sentence.
       if (settings.bargeIn) {
         window.speechSynthesis?.cancel();
+        window.AxoTts?.cancel();
         setPulse(0);
       }
       dispatch({ type: "activity", activity: "thinking" });
@@ -324,8 +330,9 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       dispatch({ type: "error", text: "Dikte suara tidak tersedia di perangkat ini. Gunakan Ketik." });
       return;
     }
-    if (settings.bargeIn && stateRef.current.activity === "speaking") {
+          if (settings.bargeIn && stateRef.current.activity === "speaking") {
       window.speechSynthesis?.cancel();
+      window.AxoTts?.cancel();
       setPulse(0);
       dispatch({ type: "activity", activity: "listening" });
     }
@@ -488,6 +495,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
   useEffect(() => {
     if (state.phase === "connected" || state.phase === "dialing" || state.phase === "ringing") return;
     window.speechSynthesis?.cancel();
+    window.AxoTts?.cancel();
     abortRef.current?.abort();
     recognitionRef.current?.abort();
     recognitionRef.current = null;

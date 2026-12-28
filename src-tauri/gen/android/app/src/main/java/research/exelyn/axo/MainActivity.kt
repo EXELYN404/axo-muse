@@ -7,8 +7,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebView
 import android.widget.Toast
@@ -19,33 +21,56 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
+import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : TauriActivity() {
   private val downloads = Executors.newSingleThreadExecutor()
+  private var webView: WebView? = null
+  private var tts: TextToSpeech? = null
+  private val ttsReady = AtomicBoolean(false)
+  private val pendingSpeak = ConcurrentLinkedQueue<String>()
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // The web UI reserves room with env(safe-area-inset-*), which Android WebView
-    // reports as 0, so the window keeps the system bars instead of drawing the
-    // header under the status bar and the tabs under the gesture bar.
     WindowCompat.setDecorFitsSystemWindows(window, true)
     AxoOverlayService.deliverAction(intent?.getStringExtra("axo_open_action"))
     super.onCreate(savedInstanceState)
+
+    try {
+      tts = TextToSpeech(this) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+          val engine = tts
+          val locale = Locale.forLanguageTag("id-ID")
+          val result = engine?.setLanguage(locale)
+          if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine?.setLanguage(Locale.getDefault())
+          }
+          ttsReady.set(true)
+          Log.i("AxoTts", "native TTS ready")
+          while (true) {
+            val next = pendingSpeak.poll() ?: break
+            speakNative(next)
+          }
+        } else {
+          Log.e("AxoTts", "native TTS init failed: $status")
+        }
+      }
+    } catch (error: Exception) {
+      Log.e("AxoTts", "native TTS init threw", error)
+    }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    // The overlay menu is still open while the app comes to the front.
     AxoOverlayService.deliverAction(intent.getStringExtra("axo_open_action"))
   }
 
-  // Tauri's Android WebView has no download listener, so anchors that point at
-  // the engine's download/export endpoints would do nothing. Fetch the file in
-  // the app and put it in the public Downloads folder (or the app's Downloads
-  // folder on Android 8/9, where public Downloads needs a storage permission).
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    this.webView = webView
     webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
       val fileName = downloadFileName(url, contentDisposition)
       Toast.makeText(this, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
@@ -68,6 +93,63 @@ class MainActivity : TauriActivity() {
         }
       }
     }
+    webView.addJavascriptInterface(AxoTtsBridge(), "AxoTts")
+  }
+
+  private fun speakNative(text: String) {
+    val engine = tts ?: return
+    val params = android.os.Bundle().apply {
+      putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "axo-utterance")
+    }
+    engine.setOnUtteranceProgressListener(object : TextToSpeech.OnUtteranceProgressListener() {
+      override fun onStart(utteranceId: String?) {
+        runOnUiThread {
+          webView?.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('axo-tts-start'));",
+            null,
+          )
+        }
+      }
+      override fun onDone(utteranceId: String?) {
+        runOnUiThread {
+          webView?.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('axo-tts-end'));",
+            null,
+          )
+        }
+      }
+      @Suppress("OVERRIDE_DEPRECATION")
+      override fun onError(utteranceId: String?) {
+        runOnUiThread {
+          webView?.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('axo-tts-end'));",
+            null,
+          )
+        }
+      }
+    })
+    engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "axo-utterance")
+  }
+
+  inner class AxoTtsBridge {
+    @JavascriptInterface
+    fun speak(text: String) {
+      val line = text.trim()
+      if (line.isEmpty()) return
+      if (!ttsReady.get()) {
+        pendingSpeak.offer(line)
+        return
+      }
+      runOnUiThread { speakNative(line) }
+    }
+
+    @JavascriptInterface
+    fun cancel() {
+      runOnUiThread { tts?.stop() }
+    }
+
+    @JavascriptInterface
+    fun isReady(): Boolean = ttsReady.get()
   }
 
   private fun downloadFileName(url: String, contentDisposition: String?): String {
@@ -139,5 +221,12 @@ class MainActivity : TauriActivity() {
     } finally {
       connection.disconnect()
     }
+  }
+
+  override fun onDestroy() {
+    tts?.stop()
+    tts?.shutdown()
+    tts = null
+    super.onDestroy()
   }
 }
