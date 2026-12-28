@@ -23,5 +23,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
+    // The floating bubble steps aside while the app itself is in front.
+    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation(project(":tauri-android"))
 }
