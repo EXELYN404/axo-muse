@@ -264,8 +264,8 @@ a {
 }
 
 .axo-btn-primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
 }
 
 .axo-btn-ghost {

@@ -690,7 +690,7 @@
 }
 
 .ovp-chips button[data-active="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: #04121a;
   font-weight: 600;

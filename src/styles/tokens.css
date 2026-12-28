@@ -8,7 +8,6 @@
   --chat-paper: #fcfcfc;
   --chat-gray: #eaeaeb;
   --chat-blue: #c9e5ff;
-  --user-bubble: #0a66d8;
   --ink: #161618;
   --ink-strong: #0f172a;
   --ink-soft: #3c3c42;
@@ -28,9 +27,12 @@
   --card-shadow: 0 4px 22px rgb(17 17 20 / 7%);
   --selection-bg: #e8e8e8;
   --segment-active: #ffffff;
-  --accent: #0064d4;
-  --accent-soft: #eaf2ff;
-  --accent-ink: #ffffff;
+  --accent: #0a6d9e;
+  --accent-soft: #e6f6fe;
+  /* Filled surfaces (sent bubble, primary button, toggles) carry the silver-cyan
+     accent; --accent stays darker because it is used for text on paper. */
+  --accent-fill: linear-gradient(135deg, #a8e3ff, #38bdf8 58%, #23a9e2);
+  --accent-fill-ink: #04202e;
   --code-bg: #ffffff;
   --code-head-line: rgb(0 0 0 / 12%);
   --scrim: rgb(0 0 0 / 28%);
@@ -45,7 +47,6 @@
   --chat-paper: #000000;
   --chat-gray: #1f1f1f;
   --chat-blue: #0b4f8a;
-  --user-bubble: #0b5cad;
   --ink: #ffffff;
   --ink-strong: #f8fafc;
   --ink-soft: #d6d6db;
@@ -65,9 +66,10 @@
   --card-shadow: 0 8px 30px rgb(0 0 0 / 32%);
   --selection-bg: #3a3a3c;
   --segment-active: #48484a;
-  --accent: #4aa3ff;
-  --accent-soft: rgb(74 163 255 / 16%);
-  --accent-ink: #06121f;
+  --accent: #57c8f5;
+  --accent-soft: rgb(87 200 245 / 16%);
+  --accent-fill: linear-gradient(135deg, #3aa8d8, #2b8fc7 60%, #1f7ba8);
+  --accent-fill-ink: #f2fbff;
   --code-bg: #1c1c1e;
   --code-head-line: rgb(255 255 255 / 14%);
   --scrim: rgb(0 0 0 / 55%);

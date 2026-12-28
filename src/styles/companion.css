@@ -91,7 +91,7 @@
 }
 
 .axo-companion-chip:hover:not(:disabled) {
-  color: var(--accent-ink);
+  color: var(--accent);
   border-color: var(--glass-border);
 }
 
@@ -123,7 +123,7 @@
   border-radius: 10px;
   border: 1px solid var(--glass-border);
   background: var(--accent-soft);
-  color: var(--accent-ink);
+  color: var(--accent);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

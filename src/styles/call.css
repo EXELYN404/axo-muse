@@ -1011,7 +1011,7 @@
   height: 38px;
   border: 0;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #04121a;
   cursor: pointer;
 }
@@ -1065,7 +1065,7 @@
 }
 
 .tone-preview-choose[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: #04121a;
 }

@@ -11,7 +11,9 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: calc(100px + env(safe-area-inset-top)) 16px 8px;
+  /* Matches the header fade in base.css so the first message never sits
+     under it and lose its contrast. */
+  padding: calc(132px + env(safe-area-inset-top)) 16px 8px;
   scroll-padding-bottom: 8px;
   scrollbar-width: none;
   transition: padding-top 180ms ease-out;
@@ -166,8 +168,8 @@
   max-width: 87%;
   padding: 11px 16px;
   border-radius: 22px 22px 8px 22px;
-  background: var(--user-bubble);
-  color: #ffffff;
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
   font-size: 16px;
   line-height: 1.48;
   text-align: left;
@@ -177,7 +179,7 @@
   display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #ffffff;
+  color: var(--accent-fill-ink);
 }
 
 .axo-msg-assistant .axo-assistant-bubble {
@@ -1122,7 +1124,7 @@
 }
 
 .composer-council.is-on {
-  color: var(--accent-ink);
+  color: var(--accent);
   background: var(--accent-soft);
   border-color: var(--glass-border);
 }
@@ -1210,7 +1212,7 @@
 
 .canvas-section.is-active {
   background: var(--accent-soft);
-  color: var(--accent-ink);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1274,7 +1276,7 @@
   border-radius: 12px;
   border: 1px solid var(--glass-border);
   background: var(--accent-soft);
-  color: var(--accent-ink);
+  color: var(--accent);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
