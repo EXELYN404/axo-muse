@@ -41,6 +41,16 @@ export type Artifact = {
   url?: string;
 };
 
+export type CouncilView = {
+  role: "planner" | "critic" | "executor" | string;
+  label: string;
+  provider: string;
+  model: string;
+  text: string;
+  ms?: number;
+  error?: string;
+};
+
 export type ChatMessage = {
   id: string;
   sessionId: string;
@@ -54,6 +64,7 @@ export type ChatMessage = {
   tools?: ToolEvent[];
   approval?: ApprovalRequest;
   artifacts?: Artifact[];
+  council?: CouncilView[];
   error?: string;
   streaming?: boolean;
 };

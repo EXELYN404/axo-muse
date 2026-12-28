@@ -35,6 +35,7 @@ function greeting() {
 
 export function ChatPage({
   settings,
+  onSettingsChange,
   mode,
   onModeChange,
   initialSessionId,
@@ -45,6 +46,7 @@ export function ChatPage({
   onEmptyChange,
 }: {
   settings: Settings;
+  onSettingsChange?: (patch: Partial<Settings>) => void;
   mode: ModeId;
   onModeChange: (mode: ModeId) => void;
   initialSessionId: string | null;
@@ -165,6 +167,7 @@ export function ChatPage({
       let model: string | undefined;
       const tools: ToolEvent[] = [];
       let approval: ApprovalRequest | undefined;
+      let councilViews: ChatMessage["council"];
       const artifacts: ChatMessage["artifacts"] = [];
       let failure: string | undefined;
       let phase: "thinking" | "working" | "speaking" | "attention" = "thinking";
@@ -177,6 +180,7 @@ export function ChatPage({
             execution: settings.execution,
             strategy: settings.strategy,
             messages: history,
+            council: settings.council,
           },
           controller.signal,
         );
@@ -229,6 +233,10 @@ export function ChatPage({
                 phase = "working";
                 axoProgress.report("Preparing the result…", mode);
               }
+            } else if (event.event === "council") {
+              const payload = JSON.parse(event.data) as { experts?: ChatMessage["council"] };
+              councilViews = payload.experts ?? [];
+              patchMessage(assistantMessage.id, { council: councilViews });
             } else if (event.event === "error") {
               const detail = JSON.parse(event.data) as { message?: string };
               failure = detail.message ?? "Axo could not finish that reply.";
@@ -258,6 +266,7 @@ export function ChatPage({
           model,
           tools: tools.length ? tools : undefined,
           approval,
+          council: councilViews,
           artifacts: artifacts.length ? artifacts : undefined,
           error: failure,
         };
@@ -397,6 +406,8 @@ export function ChatPage({
         onStop={stop}
         streaming={streaming}
         prefillKey={seedKey}
+        council={settings.council}
+        onCouncilChange={(value) => onSettingsChange?.({ council: value })}
       />
     </section>
   );

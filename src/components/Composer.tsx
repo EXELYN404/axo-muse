@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
 import { ModePopover } from "./ModePopover";
@@ -12,6 +12,8 @@ export function Composer({
   onStop,
   streaming,
   prefillKey,
+  council,
+  onCouncilChange,
 }: {
   mode: ModeId;
   onModeChange: (mode: ModeId) => void;
@@ -21,6 +23,8 @@ export function Composer({
   onStop: () => void;
   streaming: boolean;
   prefillKey?: number;
+  council: boolean;
+  onCouncilChange: (value: boolean) => void;
 }) {
   const [modeOpen, setModeOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -51,6 +55,16 @@ export function Composer({
           onChange={onModeChange}
           onOpenChange={setModeOpen}
         />
+        <button
+          type="button"
+          className={`composer-council${council ? " is-on" : ""}`}
+          aria-pressed={council}
+          aria-label={council ? "Council on: three specialists review each reply" : "Council off"}
+          title="Council · three specialists review each reply (Axo Pro)"
+          onClick={() => onCouncilChange(!council)}
+        >
+          <Users size={15} strokeWidth={1.9} />
+        </button>
         <textarea
           ref={field}
           rows={1}

@@ -1001,3 +1001,116 @@
   transition: left 420ms cubic-bezier(0.34, 1.3, 0.64, 1);
   pointer-events: none;
 }
+
+/* Council: three specialist drafts behind one audited reply. */
+.council-card {
+  margin-top: 10px;
+  padding: 10px 12px 6px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+}
+
+.council-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+}
+
+.council-meta {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.council-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.council-row + .council-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.council-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.council-label {
+  font-weight: 600;
+}
+
+.council-model {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.council-ms {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.council-chevron {
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.council-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.council-row.is-failed .council-label {
+  color: var(--danger);
+}
+
+.council-text {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+
+.composer-council {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 2px 0 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.composer-council:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.composer-council.is-on {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--glass-border);
+}

@@ -250,6 +250,7 @@ export default function App() {
           <ChatPage
             key={`chat-${chatKey}`}
             settings={settings}
+            onSettingsChange={patchSettings}
             mode={mode}
             onModeChange={setMode}
             initialSessionId={sessionId}

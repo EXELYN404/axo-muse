@@ -28,8 +28,21 @@ pub async fn chat(
     let engine = state.engine.clone();
     let skills = state.skills.clone();
     let workspace = state.workspace.clone();
-
+    let council = request.council;
+    let pro = council_allowed(&state);
     tokio::spawn(async move {
+        if council && !pro {
+            let _ = sender.send(axo_agent::ChatEvent::Error {
+                message: "The Council runs on Axo Pro. Activate a pass in Settings, or set \
+                          AXO_COUNCIL_ALWAYS=1 on a self-hosted engine."
+                    .to_string(),
+            });
+            let _ = sender.send(axo_agent::ChatEvent::Done {
+                input_tokens: 0,
+                output_tokens: 0,
+            });
+            return;
+        }
         let skill_context = if query.trim().is_empty() {
             None
         } else {
@@ -86,6 +99,14 @@ pub async fn chat(
     Sse::new(stream)
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+/// Council is a Pro feature; a self-hosted engine can opt out of the gate.
+fn council_allowed(state: &AppState) -> bool {
+    if std::env::var("AXO_COUNCIL_ALWAYS").ok().as_deref() == Some("1") {
+        return true;
+    }
+    state.billing.status().map(|status| status.is_pro()).unwrap_or(false)
 }
 
 /// A compact listing of the workspace: every path plus bounded text of small
@@ -174,6 +195,7 @@ pub async fn chat_completions(
         execution: "normal".to_string(),
         strategy: "balanced".to_string(),
         messages,
+        council: false,
     };
 
     let engine = state.engine.clone();

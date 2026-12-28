@@ -39,6 +39,7 @@ describe("settings", () => {
       ringtone: "opening",
       autoIncoming: false,
       bargeIn: false,
+      council: true,
     };
     writeSettings(next);
     expect(readSettings()).toEqual(next);

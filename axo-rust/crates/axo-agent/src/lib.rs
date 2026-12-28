@@ -3,6 +3,7 @@
 pub mod artifact;
 pub mod office;
 pub mod client;
+pub mod council;
 pub mod crypto;
 pub mod db;
 pub mod prompts;
@@ -33,6 +34,9 @@ pub struct ChatRequest {
     pub strategy: String,
     #[serde(default)]
     pub messages: Vec<ChatMessage>,
+    /// Run the three-specialist council instead of a single model.
+    #[serde(default)]
+    pub council: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,6 +113,7 @@ pub enum ChatEvent {
     },
     Approval { approval: ApprovalPayload },
     Artifact { artifact: ArtifactPayload },
+    Council { experts: Vec<council::ExpertView> },
     Error { message: String },
     Done { input_tokens: i64, output_tokens: i64 },
 }
@@ -121,6 +126,7 @@ impl ChatEvent {
             Self::Tool { .. } => "tool",
             Self::Approval { .. } => "approval",
             Self::Artifact { .. } => "artifact",
+            Self::Council { .. } => "council",
             Self::Error { .. } => "error",
             Self::Done { .. } => "done",
         }
@@ -137,6 +143,7 @@ impl ChatEvent {
             }),
             Self::Approval { approval } => serde_json::to_value(approval).unwrap_or_default(),
             Self::Artifact { artifact } => serde_json::to_value(artifact).unwrap_or_default(),
+            Self::Council { experts } => serde_json::json!({ "experts": experts }),
             Self::Error { message } => serde_json::json!({ "message": message }),
             Self::Done { input_tokens, output_tokens } => serde_json::json!({
                 "usage": { "input_tokens": input_tokens, "output_tokens": output_tokens }
@@ -360,6 +367,10 @@ impl Engine {
             request.execution.clone()
         };
         let attempts: Vec<_> = routes.into_iter().take(4).collect();
+        if request.council {
+            council::run(self, &messages, &attempts, emit).await;
+            return;
+        }
         let mut last_error = String::new();
 
         for (index, route) in attempts.iter().enumerate() {

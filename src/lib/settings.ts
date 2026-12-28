@@ -16,6 +16,7 @@ export type Settings = {
   ringtone: string;
   autoIncoming: boolean;
   bargeIn: boolean;
+  council: boolean;
 };
 
 const KEY = "axo.settings.v1";
@@ -32,6 +33,7 @@ export const defaultSettings: Settings = {
   ringtone: "solarium",
   autoIncoming: true,
   bargeIn: true,
+  council: false,
 };
 
 export function readSettings(): Settings {
@@ -62,6 +64,7 @@ export function readSettings(): Settings {
       pipecatUrl: typeof parsed.pipecatUrl === "string" ? parsed.pipecatUrl : "",
       autoIncoming: parsed.autoIncoming !== false,
       bargeIn: parsed.bargeIn !== false,
+      council: parsed.council === true,
     };
   } catch {
     return { ...defaultSettings };

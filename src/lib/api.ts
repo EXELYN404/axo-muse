@@ -70,6 +70,7 @@ export type ChatRequest = {
   execution: ExecutionMode;
   strategy: RoutingStrategy;
   messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
+  council?: boolean;
 };
 
 export const api = {

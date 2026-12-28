@@ -13,6 +13,7 @@ import { useCallback, useRef } from "react";
 import type { ChatMessage } from "../../shared/types";
 import { ApprovalCard } from "./ApprovalCard";
 import { ArtifactScreenshotCard } from "./ArtifactScreenshotCard";
+import { CouncilCard } from "./CouncilCard";
 import { AssistantMarkdown } from "./Markdown";
 import { AxoToolPart } from "./ToolLog";
 
@@ -116,6 +117,7 @@ function AxoAssistantMessage({ onDecide }: { onDecide: (id: string, approve: boo
           <i />
         </div>
       ) : null}
+      {axo?.council?.length ? <CouncilCard views={axo.council} /> : null}
       {axo?.approval ? <ApprovalCard approval={axo.approval} onDecide={onDecide} /> : null}
       {axo?.artifacts?.length
         ? axo.artifacts.map((artifact) => (
