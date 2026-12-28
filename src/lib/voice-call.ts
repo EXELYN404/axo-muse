@@ -186,8 +186,11 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
     const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
     utterance.lang = "id-ID";
     utterance.rate = 1.03;
-    const indonesian = synth.getVoices().find((voice) => voice.lang?.toLowerCase().startsWith("id"));
-    if (indonesian) utterance.voice = indonesian;
+    // On Android WebView voices load asynchronously; prefer Indonesian, fall
+    // back to any available voice so Axo actually speaks instead of staying silent.
+    let voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith("id"));
+    if (!voice) voice = synth.getVoices()[0];
+    if (voice) utterance.voice = voice;
     utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
     utterance.onboundary = () => setPulse((value) => value + 1);
     utterance.onend = () => {
@@ -199,6 +202,40 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
   }, []);
 
   speakRef.current = speak;
+
+  // Android WebView loads TTS voices asynchronously; re-resolve the voice
+  // whenever the voice list changes so Axo speaks on the first utterance.
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const onVoicesChanged = () => {
+      speakRef.current = (text: string) => {
+        const line = text.trim();
+        if (!line) return;
+        dispatch({ type: "reply", text: line });
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
+        utterance.lang = "id-ID";
+        utterance.rate = 1.03;
+        const voices = synth.getVoices();
+        let voice = voices.find((v) => v.lang?.toLowerCase().startsWith("id"));
+        if (!voice) voice = voices[0];
+        if (voice) utterance.voice = voice;
+        utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
+        utterance.onboundary = () => setPulse((value) => value + 1);
+        utterance.onend = () => {
+          setPulse(0);
+          dispatch({ type: "activity", activity: "listening" });
+        };
+        utterance.onerror = () => dispatch({ type: "activity", activity: "listening" });
+        synth.speak(utterance);
+      };
+    };
+    synth.addEventListener("voiceschanged", onVoicesChanged, { once: true });
+    // Kick off an async load in case voices haven't populated yet.
+    void synth.getVoices();
+    return () => synth.removeEventListener("voiceschanged", onVoicesChanged);
+  }, []);
 
   const ask = useCallback(
     async (text: string) => {

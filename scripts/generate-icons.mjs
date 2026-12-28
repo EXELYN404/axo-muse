@@ -110,6 +110,26 @@ if (existsSync(androidRes)) {
       .toFile(resolve(androidRes, `mipmap-${density}`, "ic_launcher_foreground.png"));
   }
 
+  // Legacy launcher icons (ic_launcher.png, ic_launcher_round.png): also use
+  // the mascot disc on the dark gradient plate so the app icon shows the
+  // cream plush mascot, not an old "A" monogram.
+  for (const [density, factor] of Object.entries(densities)) {
+    const px = Math.round(48 * factor);
+    const plate = await sharp(Buffer.from(discSvg(px, Math.round(px * 0.82)))).png().toBuffer();
+    await sharp({
+      create: { width: px, height: px, channels: 4, background: { r: 9, g: 9, b: 11, alpha: 255 } },
+    })
+      .composite([{ input: plate, gravity: "center" }])
+      .png({ compressionLevel: 9 })
+      .toFile(resolve(androidRes, `mipmap-${density}`, "ic_launcher.png"));
+    await sharp({
+      create: { width: px, height: px, channels: 4, background: { r: 9, g: 9, b: 11, alpha: 255 } },
+    })
+      .composite([{ input: plate, gravity: "center" }])
+      .png({ compressionLevel: 9 })
+      .toFile(resolve(androidRes, `mipmap-${density}`, "ic_launcher_round.png"));
+  }
+
   await mkdir(resolve(androidRes, "mipmap-anydpi-v26"), { recursive: true });
   const adaptive = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
