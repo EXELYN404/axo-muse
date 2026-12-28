@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use axo_agent::Engine;
 use axo_billing::Billing;
+use axo_memory::Memory;
 use axo_browser::BrowserManager;
 use axo_skill_loader::Registry;
 use axo_updater::Updater;
@@ -17,6 +18,7 @@ pub struct AppState {
     pub workspace: Workspace,
     pub browser: Arc<BrowserManager>,
     pub billing: Arc<Billing>,
+    pub memory: Arc<Memory>,
     pub updater: Arc<Updater>,
     pub data_dir: PathBuf,
     pub ingest_running: Arc<AtomicBool>,
@@ -32,6 +34,7 @@ impl AppState {
         let skills = Arc::new(Registry::open(&data_dir.join("registry").join("registry.db"))?);
         let entries = skills.count();
         let billing = Arc::new(Billing::open(&data_dir.join("subscription.db"))?);
+        let memory = Arc::new(Memory::open(&data_dir.join("memory.db"))?);
         let updater = Arc::new(Updater::new(workspace.root().join(".updates")));
         let browser = Arc::new(BrowserManager::with_search(
             &data_dir,
@@ -44,6 +47,7 @@ impl AppState {
             workspace,
             browser,
             billing,
+            memory,
             updater,
             data_dir,
             ingest_running: Arc::new(AtomicBool::new(false)),

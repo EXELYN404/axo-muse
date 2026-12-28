@@ -34,6 +34,7 @@ axo-verifier = { path = "../axo-verifier" }
 axo-voice = { path = "../axo-voice" }
 axo-workspace = { path = "../axo-workspace" }
 axo-billing = { path = "../axo-billing" }
+axo-memory = { path = "../axo-memory" }
 axo-updater = { path = "../axo-updater" }
 
 [dev-dependencies]

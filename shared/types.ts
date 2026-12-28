@@ -41,6 +41,16 @@ export type Artifact = {
   url?: string;
 };
 
+export type MemoryFact = {
+  id: string;
+  body: string;
+  kind: "preference" | "fact" | "person" | "goal" | string;
+  source: string;
+  session_id?: string | null;
+  created_at: number;
+  updated_at: number;
+};
+
 export type CouncilView = {
   role: "planner" | "critic" | "executor" | string;
   label: string;

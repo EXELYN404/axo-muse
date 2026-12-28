@@ -30,6 +30,7 @@ pub async fn chat(
     let workspace = state.workspace.clone();
     let council = request.council;
     let pro = council_allowed(&state);
+    let memory = state.memory.clone();
     tokio::spawn(async move {
         if council && !pro {
             let _ = sender.send(axo_agent::ChatEvent::Error {
@@ -47,7 +48,8 @@ pub async fn chat(
             None
         } else {
             let registry = skills.clone();
-            tokio::task::spawn_blocking(move || registry.context_for(&query, 5))
+            let lookup = query.clone();
+            tokio::task::spawn_blocking(move || registry.context_for(&lookup, 5))
                 .await
                 .unwrap_or(None)
         };
@@ -71,17 +73,31 @@ pub async fn chat(
                 ms: None,
             });
         }
-        let context = match (skill_context, workspace_context) {
-            (Some(skills), Some(files)) => Some(format!("{skills}\n\n{files}")),
-            (Some(skills), None) => Some(skills),
-            (None, Some(files)) => Some(files),
-            (None, None) => None,
-        };
+        let memory_context = memory.context_for(&query, 6).unwrap_or(None);
+        if memory_context.is_some() {
+            let _ = sender.send(axo_agent::ChatEvent::Tool {
+                id: "memory".to_string(),
+                name: "memory".to_string(),
+                status: "done".to_string(),
+                detail: Some("recalled what it knows about you".to_string()),
+                ms: None,
+            });
+        }
+        let context = [skill_context, workspace_context, memory_context]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let context = (!context.trim().is_empty()).then_some(context);
         let mut emit = |event: axo_agent::ChatEvent| {
             let _ = sender.send(event);
         };
         tracing::info!(session = %session_id, mode = %request.mode, "chat request");
         engine.chat(request, context, &workspace, &mut emit).await;
+        // Only what the person said is a fact about them; the reply never is.
+        if let Err(error) = memory.ingest(&query, "chat", Some(&session_id)) {
+            tracing::warn!(%error, "memory ingest failed");
+        }
     });
 
     let stream = async_stream::stream! {
@@ -207,7 +223,8 @@ pub async fn chat_completions(
             None
         } else {
             let registry = skills.clone();
-            tokio::task::spawn_blocking(move || registry.context_for(&query, 5))
+            let lookup = query.clone();
+            tokio::task::spawn_blocking(move || registry.context_for(&lookup, 5))
                 .await
                 .unwrap_or(None)
         };

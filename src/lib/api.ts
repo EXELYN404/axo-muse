@@ -11,6 +11,7 @@ import type {
   ProjectsResponse,
   RoutingStrategy,
   SkillSearch,
+  MemoryFact,
   SubscriptionStatus,
   UpdateApplyResponse,
   UpdateChannel,
@@ -100,6 +101,19 @@ export const api = {
     request<{ name: string; files: ProjectsResponse["projects"][number]["files"] }>(
       `/api/projects/${encodeURIComponent(name)}`,
     ),
+  memory: (query = "") =>
+    request<{ facts: MemoryFact[]; count: number }>(
+      `/api/memory${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`,
+    ),
+  addMemory: (body: string, kind = "fact") =>
+    request<{ fact: MemoryFact }>("/api/memory", post({ body, kind })),
+  updateMemory: (id: string, body: string) =>
+    request<{ fact: MemoryFact }>(
+      `/api/memory/${encodeURIComponent(id)}`,
+      { ...post({ body }), method: "PATCH" },
+    ),
+  deleteMemory: (id: string) =>
+    request<{ ok: boolean }>(`/api/memory/${encodeURIComponent(id)}`, { method: "DELETE" }),
   fileText: (path: string) =>
     request<{ path: string; content: string }>(
       `/api/files?path=${encodeURIComponent(path)}`,

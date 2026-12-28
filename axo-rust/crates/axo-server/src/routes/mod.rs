@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod browser;
 pub mod canvas;
+pub mod memory;
 pub mod chat;
 pub mod subscription;
 pub mod updater;
@@ -11,7 +12,7 @@ pub mod workspace;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use serde_json::json;
 use tower_http::cors::CorsLayer;
@@ -76,6 +77,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files/download", get(workspace::file_download))
         .route("/api/files/zip", get(workspace::file_zip))
         .route("/api/canvas/revise", post(canvas::revise))
+        .route("/api/memory", get(memory::list).post(memory::add))
+        .route(
+            "/api/memory/{id}",
+            patch(memory::update).delete(memory::delete),
+        )
         .route("/api/approvals/{id}", post(workspace::approve))
         .route("/api/verifier/screenshot", post(workspace::screenshot))
         .route("/api/voice/status", get(voice::status))

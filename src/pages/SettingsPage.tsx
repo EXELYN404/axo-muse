@@ -19,6 +19,7 @@ import type {
   RoutingStrategy,
   SubscriptionStatus,
 } from "../../shared/types";
+import { MemoryVault } from "../components/MemoryVault";
 import { PlanCard } from "../components/PlanCard";
 import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
@@ -215,6 +216,11 @@ export function SettingsPage({
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="axo-section">
+        <p className="axo-kicker">Memory</p>
+        <MemoryVault />
       </div>
 
       <div className="axo-section">
