@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod browser;
+pub mod canvas;
 pub mod chat;
 pub mod subscription;
 pub mod updater;
@@ -74,6 +75,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files/manifest", get(workspace::file_manifest))
         .route("/api/files/download", get(workspace::file_download))
         .route("/api/files/zip", get(workspace::file_zip))
+        .route("/api/canvas/revise", post(canvas::revise))
         .route("/api/approvals/{id}", post(workspace::approve))
         .route("/api/verifier/screenshot", post(workspace::screenshot))
         .route("/api/voice/status", get(voice::status))

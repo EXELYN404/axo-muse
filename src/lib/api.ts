@@ -168,6 +168,14 @@ export const api = {
   updateApply: (channel: UpdateChannel) =>
     request<UpdateApplyResponse>("/api/updater/apply", post({ channel })),
   updaterActive: () => request<ActiveWeb>("/api/updater/active"),
+  reviseSection: (body: {
+    path: string;
+    page_title: string;
+    section_id: string;
+    section_html: string;
+    instruction: string;
+  }) =>
+    request<{ ok: boolean; section_html: string }>("/api/canvas/revise", post(body)),
   openChat: (body: ChatRequest, signal: AbortSignal) =>
     fetch(engineUrl("/v1/chat"), { ...post(body), signal }),
 };

@@ -1,14 +1,18 @@
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, LayoutTemplate } from "lucide-react";
+import { useState } from "react";
 import type { Artifact } from "../../shared/types";
 import { api } from "../lib/api";
 import { BinaryPreview } from "./BinaryPreview";
+import { CanvasPanel } from "./CanvasPanel";
 
 const BINARY_EXTENSIONS = new Set(["docx", "xlsx", "pptx", "pdf", "csv"]);
 
 export function ArtifactScreenshotCard({ artifact }: { artifact: Artifact }) {
   const ext = artifact.path.split(".").pop()?.toLowerCase() ?? "";
   const isBinary = BINARY_EXTENSIONS.has(ext);
+  const isPage = ext === "html" || ext === "htm";
   const showClientPreview = Boolean(artifact.clientRender) || (isBinary && !artifact.frame);
+  const [canvasOpen, setCanvasOpen] = useState(false);
 
   return (
     <div className="axo-artifact">
@@ -27,6 +31,16 @@ export function ArtifactScreenshotCard({ artifact }: { artifact: Artifact }) {
           <small>{artifact.path}</small>
         </div>
         <span className="axo-artifact-actions">
+          {isPage ? (
+            <button
+              type="button"
+              className="axo-icon-btn"
+              onClick={() => setCanvasOpen(true)}
+              aria-label={`Open ${artifact.title} in Canvas`}
+            >
+              <LayoutTemplate size={14} strokeWidth={1.8} />
+            </button>
+          ) : null}
           <a
             className="axo-icon-btn"
             href={api.fileUrl(artifact.path)}
@@ -46,6 +60,13 @@ export function ArtifactScreenshotCard({ artifact }: { artifact: Artifact }) {
           </a>
         </span>
       </div>
+      {canvasOpen && isPage ? (
+        <CanvasPanel
+          path={artifact.path}
+          title={artifact.title}
+          onClose={() => setCanvasOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

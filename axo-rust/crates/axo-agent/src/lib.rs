@@ -480,6 +480,80 @@ impl Engine {
         });
     }
 
+    /// One non-streaming completion for surfaces that need a fragment rather
+    /// than a conversation: canvas section rewrites, memory extraction.
+    pub async fn complete(&self, system: &str, user: &str, max_tokens: i64) -> Result<String> {
+        let routes = self.db.routing_rows()?;
+        let attempts: Vec<_> = routing::order(routes, Strategy::Balanced, "chat")
+            .into_iter()
+            .take(3)
+            .collect();
+        if attempts.is_empty() {
+            anyhow::bail!("no model has a usable key");
+        }
+        let messages = vec![
+            ChatMessage {
+                role: "system".to_string(),
+                content: system.to_string(),
+            },
+            ChatMessage {
+                role: "user".to_string(),
+                content: user.to_string(),
+            },
+        ];
+        let mut last_error = String::new();
+        for route in &attempts {
+            let started = Instant::now();
+            let mut text = String::new();
+            let mut on_delta = |chunk: &str| text.push_str(chunk);
+            let result = client::stream_completion(
+                &self.http,
+                CompletionRequest {
+                    base_url: &route.base_url,
+                    api_key: route.key_secret.as_deref(),
+                    model: &route.model_id,
+                    messages: &messages,
+                    temperature: 0.3,
+                    max_tokens: Some(max_tokens),
+                },
+                &mut on_delta,
+            )
+            .await;
+            let elapsed = started.elapsed().as_millis() as i64;
+            match result {
+                Ok(stats) => {
+                    let _ = self.db.record_request(
+                        &route.platform,
+                        &route.model_id,
+                        route.key_id,
+                        "ok",
+                        stats.input_tokens,
+                        stats.output_tokens,
+                        elapsed,
+                        None,
+                    );
+                    return Ok(text);
+                }
+                Err(error) => {
+                    last_error = format!("{error:#}");
+                    let _ = self.db.record_request(
+                        &route.platform,
+                        &route.model_id,
+                        route.key_id,
+                        "error",
+                        0,
+                        0,
+                        elapsed,
+                        Some(&last_error),
+                    );
+                    self.db
+                        .cool_down(&route.platform, &route.model_id, route.key_id, 120);
+                }
+            }
+        }
+        anyhow::bail!("every model attempt failed: {last_error}")
+    }
+
     fn publish_writes(
         &self,
         text: &str,
