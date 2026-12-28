@@ -205,6 +205,30 @@ export type UiCopy = {
   memoryCancel: string;
   voiceAria: string;
   ringtoneAria: string;
+  run: string;
+  runStop: string;
+  runTitle: string;
+  runPreparing: string;
+  runDownloadingPython: string;
+  runRunning: string;
+  runDone: string;
+  runFailed: string;
+  runTimeout: string;
+  runStopped: string;
+  runSave: string;
+  runDiscard: string;
+  runClose: string;
+  runSaved: string;
+  runOutputEmpty: string;
+  runChangedFiles: string;
+  runNoChanges: string;
+  runEnginePython: string;
+  runEngineBun: string;
+  runEnginePyodide: string;
+  runEngineQuickJS: string;
+  runEngineWebContainer: string;
+  runEntry: (entry: string) => string;
+  runLocked: string;
 };
 
 export function uiCopy(language: Language): UiCopy {
@@ -304,6 +328,30 @@ export function uiCopy(language: Language): UiCopy {
       memoryCancel: "Batal",
       voiceAria: "Suara",
       ringtoneAria: "Nada dering",
+      run: "Jalankan",
+      runStop: "Hentikan",
+      runTitle: "Jalankan proyek",
+      runPreparing: "Menyiapkan salinan proyek…",
+      runDownloadingPython: "Menyiapkan Python (unduh sekali)…",
+      runRunning: "Berjalan…",
+      runDone: "Selesai",
+      runFailed: "Gagal",
+      runTimeout: "Batas waktu tercapai",
+      runStopped: "Dihentikan",
+      runSave: "Simpan ke proyek",
+      runDiscard: "Buang hasil",
+      runClose: "Tutup",
+      runSaved: "Tersimpan ke proyek",
+      runOutputEmpty: "Tidak ada output.",
+      runChangedFiles: "Perubahan file",
+      runNoChanges: "Tidak ada file yang berubah.",
+      runEnginePython: "Python · lokal",
+      runEngineBun: "Bun · lokal",
+      runEnginePyodide: "Python · Pyodide",
+      runEngineQuickJS: "JS · QuickJS",
+      runEngineWebContainer: "Node · WebContainers",
+      runEntry: (entry) => `Menjalankan ${entry}`,
+      runLocked: "Proyek ini sedang berjalan di jendela lain.",
     };
   }
   return {
@@ -401,6 +449,30 @@ export function uiCopy(language: Language): UiCopy {
     memoryCancel: "Cancel",
     voiceAria: "Voice",
     ringtoneAria: "Ringtone",
+    run: "Run",
+    runStop: "Stop",
+    runTitle: "Run project",
+    runPreparing: "Preparing a copy of the project…",
+    runDownloadingPython: "Preparing Python (one-time download)…",
+    runRunning: "Running…",
+    runDone: "Done",
+    runFailed: "Failed",
+    runTimeout: "Time limit reached",
+    runStopped: "Stopped",
+    runSave: "Save to project",
+    runDiscard: "Discard result",
+    runClose: "Close",
+    runSaved: "Saved to project",
+    runOutputEmpty: "No output.",
+    runChangedFiles: "Changed files",
+    runNoChanges: "No files changed.",
+    runEnginePython: "Python · local",
+    runEngineBun: "Bun · local",
+    runEnginePyodide: "Python · Pyodide",
+    runEngineQuickJS: "JS · QuickJS",
+    runEngineWebContainer: "Node · WebContainers",
+    runEntry: (entry) => `Running ${entry}`,
+    runLocked: "This project is already running in another window.",
   };
 }
 

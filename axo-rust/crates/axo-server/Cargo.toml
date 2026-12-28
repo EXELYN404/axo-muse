@@ -36,6 +36,7 @@ axo-workspace = { path = "../axo-workspace" }
 axo-billing = { path = "../axo-billing" }
 axo-memory = { path = "../axo-memory" }
 axo-updater = { path = "../axo-updater" }
+axo-runner = { path = "../axo-runner" }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

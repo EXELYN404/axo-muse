@@ -159,6 +159,24 @@ jobs:
           }
           .build/obscura/obscura.exe --version
 
+      # Projects runner: Python embeddable for .py files and Bun for Node/
+      # JavaScript projects. Android gets neither; it loads Pyodide on demand.
+      - name: Bundle the local runners (Python embeddable, Bun)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force .build/runner/python, .build/runner/bun | Out-Null
+          Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip" -OutFile "$env:RUNNER_TEMP\python-embed.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\python-embed.zip" -DestinationPath .build/runner/python -Force
+          if (-not (Test-Path .build/runner/python/python.exe)) { throw "python.exe missing from the embeddable zip" }
+          Invoke-WebRequest -Uri "https://github.com/oven-sh/bun/releases/latest/download/bun-windows-x64.zip" -OutFile "$env:RUNNER_TEMP\bun.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\bun.zip" -DestinationPath "$env:RUNNER_TEMP\bun" -Force
+          $bun = Get-ChildItem "$env:RUNNER_TEMP\bun" -Filter bun.exe -Recurse | Select-Object -First 1
+          if (-not $bun) { throw "bun.exe missing from the archive" }
+          Copy-Item $bun.FullName .build/runner/bun/bun.exe -Force
+          .build/runner/python/python.exe --version
+          .build/runner/bun/bun.exe --version
+
       - name: Build NSIS installer, MSI package, and axo.exe
         run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi
 

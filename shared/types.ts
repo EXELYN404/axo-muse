@@ -187,6 +187,51 @@ export type ProjectsResponse = {
   files: ProjectFile[];
 };
 
+export type RunRuntime = {
+  platform: string;
+  native: boolean;
+  python: boolean;
+  bun: boolean;
+  webcontainer: boolean;
+  timeout_secs: number;
+};
+
+export type RunFile = {
+  path: string;
+  content: string;
+};
+
+export type RunSnapshot = {
+  run_id: string;
+  project: string;
+  files: RunFile[];
+};
+
+export type RunChangedFile = {
+  path: string;
+  status: "added" | "modified" | "deleted";
+};
+
+export type RunJobStatus = "running" | "done" | "failed" | "timeout" | "stopped";
+
+export type RunJob = {
+  run_id: string;
+  status: RunJobStatus;
+  engine: string;
+  entry: string;
+  exit_code: number | null;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  duration_ms: number;
+  changed: RunChangedFile[];
+};
+
+export type RunFinalizeResult = {
+  status: "saved" | "discarded";
+  saved: string[];
+};
+
 export type BrowserSession = {
   id: string;
   url: string;

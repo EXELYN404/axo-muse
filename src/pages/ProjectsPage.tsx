@@ -1,9 +1,13 @@
-import { Download, FileArchive, FolderClosed, RefreshCw } from "lucide-react";
+import { Download, FileArchive, FolderClosed, Play, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectFile } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
 import { BinaryPreview } from "../components/BinaryPreview";
+import { RunPanel } from "../components/RunPanel";
 import { api } from "../lib/api";
+import { resolveLanguage, uiCopy } from "../lib/locale";
+import { isRunnablePath, pickRunEntry, projectRelative } from "../lib/run-core";
+import { readSettings } from "../lib/settings";
 
 type Filter = "all" | "documents" | "code" | "images";
 
@@ -73,14 +77,32 @@ function FileRows({
   );
 }
 
-function FilePreview({ path, content }: { path: string; content: string }) {
+function FilePreview({
+  path,
+  content,
+  onRun,
+  runLabel,
+}: {
+  path: string;
+  content: string;
+  onRun?: () => void;
+  runLabel?: string;
+}) {
   return (
     <div className="axo-preview">
       <div className="axo-preview-head">
         <code>{path}</code>
-        <a className="axo-btn axo-btn-small axo-btn-ghost" href={api.downloadFileUrl(path)} download>
-          Download
-        </a>
+        <div className="axo-preview-actions">
+          {onRun ? (
+            <button type="button" className="axo-btn axo-btn-small" onClick={onRun}>
+              <Play size={12} strokeWidth={2} />
+              {runLabel ?? "Run"}
+            </button>
+          ) : null}
+          <a className="axo-btn axo-btn-small axo-btn-ghost" href={api.downloadFileUrl(path)} download>
+            Download
+          </a>
+        </div>
       </div>
       {path.endsWith(".html") ? (
         <iframe className="axo-preview-frame" title={path} sandbox="" srcDoc={content} />
@@ -114,9 +136,15 @@ export function ProjectsPage() {
   const [active, setActive] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [preview, setPreview] = useState<{ path: string; content: string } | null>(null);
+  const [runRequest, setRunRequest] = useState<{
+    id: number;
+    project: string;
+    entry: string;
+  } | null>(null);
+  const copy = useMemo(() => uiCopy(resolveLanguage(readSettings().language)), []);
 
-  const load = useCallback(async () => {
-    setState({ status: "loading" });
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setState({ status: "loading" });
     try {
       const { root, projects, files } = await api.projects();
       // Hide dot folders such as .browser-profile and .git, and only list
@@ -152,6 +180,7 @@ export function ProjectsPage() {
 
   useEffect(() => {
     setPreview(null);
+    setRunRequest(null);
   }, [active]);
 
   const openFile = useCallback(async (path: string) => {
@@ -258,14 +287,37 @@ export function ProjectsPage() {
                         })}
                       </span>
                     </div>
-                    <a
-                      className="axo-btn axo-btn-small"
-                      href={api.zipUrl(project.name)}
-                      download
-                    >
-                      <FileArchive size={13} strokeWidth={1.9} />
-                      ZIP
-                    </a>
+                    <div className="axo-project-actions">
+                      {pickRunEntry(
+                        project.files.map((file) => projectRelative(project.name, file.path)),
+                        preview ? projectRelative(project.name, preview.path) : null,
+                      ) ? (
+                        <button
+                          type="button"
+                          className="axo-btn axo-btn-small axo-btn-primary"
+                          onClick={() => {
+                            const entry = pickRunEntry(
+                              project.files.map((file) => projectRelative(project.name, file.path)),
+                              preview ? projectRelative(project.name, preview.path) : null,
+                            );
+                            if (entry) {
+                              setRunRequest({ id: Date.now(), project: project.name, entry });
+                            }
+                          }}
+                        >
+                          <Play size={12} strokeWidth={2} />
+                          {copy.run}
+                        </button>
+                      ) : null}
+                      <a
+                        className="axo-btn axo-btn-small"
+                        href={api.zipUrl(project.name)}
+                        download
+                      >
+                        <FileArchive size={13} strokeWidth={1.9} />
+                        ZIP
+                      </a>
+                    </div>
                   </header>
 
                   <div className="axo-filter-row" role="tablist" aria-label="File filters">
@@ -291,7 +343,33 @@ export function ProjectsPage() {
             </>
           )}
 
-          {preview ? <FilePreview path={preview.path} content={preview.content} /> : null}
+          {preview ? (
+            <FilePreview
+              path={preview.path}
+              content={preview.content}
+              runLabel={copy.run}
+              onRun={
+                project && isRunnablePath(projectRelative(project.name, preview.path))
+                  ? () =>
+                      setRunRequest({
+                        id: Date.now(),
+                        project: project.name,
+                        entry: projectRelative(project.name, preview.path),
+                      })
+                  : undefined
+              }
+            />
+          ) : null}
+
+          {runRequest && project && runRequest.project === project.name ? (
+            <RunPanel
+              key={runRequest.id}
+              project={runRequest.project}
+              entry={runRequest.entry}
+              onClose={() => setRunRequest(null)}
+              onSaved={() => void load(true)}
+            />
+          ) : null}
         </>
       )}
     </section>

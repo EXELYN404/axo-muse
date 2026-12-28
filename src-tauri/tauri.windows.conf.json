@@ -3,6 +3,7 @@
   "bundle": {
     "resources": {
       "../.build/obscura/": "obscura/",
+      "../.build/runner/": "runner/",
       "../axo-voice-pipecat/server.py": "axo-voice-pipecat/server.py",
       "../axo-voice-pipecat/requirements.txt": "axo-voice-pipecat/requirements.txt"
     }

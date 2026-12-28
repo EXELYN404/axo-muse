@@ -6,6 +6,7 @@ use axo_agent::Engine;
 use axo_billing::Billing;
 use axo_memory::Memory;
 use axo_browser::BrowserManager;
+use axo_runner::Runner;
 use axo_skill_loader::Registry;
 use axo_updater::Updater;
 use axo_verifier::DEFAULT_HEIGHT;
@@ -16,6 +17,7 @@ pub struct AppState {
     pub engine: Arc<Engine>,
     pub skills: Arc<Registry>,
     pub workspace: Workspace,
+    pub runner: Arc<Runner>,
     pub browser: Arc<BrowserManager>,
     pub billing: Arc<Billing>,
     pub memory: Arc<Memory>,
@@ -30,6 +32,7 @@ impl AppState {
     pub fn new(data_dir: PathBuf, workspace: Workspace) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&data_dir)?;
         workspace.ensure()?;
+        let runner = Arc::new(Runner::new(workspace.clone())?);
         let db = Arc::new(axo_agent::db::Db::open(&data_dir.join("axo.db"))?);
         let skills = Arc::new(Registry::open(&data_dir.join("registry").join("registry.db"))?);
         let entries = skills.count();
@@ -45,6 +48,7 @@ impl AppState {
             engine: Arc::new(Engine::new(db)),
             skills,
             workspace,
+            runner,
             browser,
             billing,
             memory,

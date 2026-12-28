@@ -252,6 +252,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "axo-runner"
+version = "0.1.1"
+dependencies = [
+ "anyhow",
+ "axo-workspace",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "axo-server"
 version = "0.1.1"
 dependencies = [
@@ -261,6 +271,7 @@ dependencies = [
  "axo-billing",
  "axo-browser",
  "axo-memory",
+ "axo-runner",
  "axo-skill-loader",
  "axo-updater",
  "axo-verifier",

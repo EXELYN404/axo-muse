@@ -30,6 +30,11 @@ pub fn spawn(app: &AppHandle) -> Result<(), String> {
         if bundled.exists() {
             std::env::set_var("AXO_OBSCURA", &bundled);
         }
+        // Bundled Python embeddable and Bun for the Projects runner.
+        let runner = resources.join("runner");
+        if runner.is_dir() {
+            std::env::set_var("AXO_RUNNER_RESOURCES", &runner);
+        }
     }
     std::thread::Builder::new()
         .name("axo-engine".into())

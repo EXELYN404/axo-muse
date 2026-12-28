@@ -77,6 +77,39 @@ read-only tools and writes need that confirmation.
 folders such as `.git` and `.browser-profile`. The Projects tab previews HTML in a sandboxed
 frame, renders Markdown, downloads a single file, or zips a whole project.
 
+## Project runner
+
+The **Run** button in Projects runs a `.py` or `.js` file without a remote sandbox. Every run
+follows the same sequence:
+
+1. `POST /api/run/prepare` takes a per-project directory lock (`.axo/locks/<project>.lock`, stale
+after 15 minutes), copies the visible project files into `.axo/runs/<run id>/`, and returns the
+text snapshot. A second run of the same project is refused with `409` while the lock is held.
+2. The engine is chosen per platform and file:
+
+| Platform | Python | JavaScript / Node |
+| ---------- | ------ | ------------------ |
+| Windows desktop | Bundled Python embeddable (`runner/python/python.exe`) | Bundled Bun (`runner/bun/bun.exe`); plain JS also works through QuickJS |
+| Android APK | Pyodide in the same WebView, fetched from jsDelivr on the first `.py` run and cached by the WebView | QuickJS WASM (bundled, about 0.5 MB) |
+| Web / hybrid | Pyodide in a Web Worker | QuickJS WASM; WebContainers when `AXO_WEBCONTAINER_API_KEY` is set and the page is cross-origin isolated |
+
+3. Native runs start through `POST /api/run/native` inside the run copy, with a cleared
+environment (no API keys), no network promise, a 30-second timeout, output capped at 1 MB, and a
+Stop call that kills the process. Browser runs execute in the page; `public/runtime/pyodide-worker.js`
+fetches Pyodide only when a `.py` file runs, so the Android APK does not carry Python for people
+who never use it, and `quickjs.worker.ts` runs in its own worker so Stop and timeout can terminate
+it. WebContainers needs a commercial WebContainer API key and COOP/COEP headers.
+4. `POST /api/run/finalize` saves the changed files back to the project or discards the copy and
+releases the lock. Nothing in the real project changes before the person chooses **Save to
+project**. Closing the panel, switching projects, or `pagehide` also discards the run and releases
+the lock.
+
+`GET /api/run/runtime` reports the platform, which native runtimes exist, and whether the
+WebContainers opt-in is configured. `AXO_RUN_NATIVE=1` lets a Linux development build use its own
+Python and Bun (`AXO_PYTHON`, `AXO_BUN`, or `PATH`); release builds use native processes only on
+Windows. The Windows workflow stages the embeddable Python and Bun under `.build/runner/`, and
+`src-tauri/src/engine.rs` points `AXO_RUNNER_RESOURCES` at that resource folder.
+
 ## Browser
 
 `axo-browser` drives a local browser engine over the DevTools protocol with a persistent profile

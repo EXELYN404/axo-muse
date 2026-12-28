@@ -16,8 +16,20 @@ const proxy = {
   "/v1": { target: backend, changeOrigin: true },
 } as const;
 
+// WebContainers needs SharedArrayBuffer. Only opt in when an API key is set.
+const isolationHeaders = process.env.AXO_WEBCONTAINER_API_KEY
+  ? {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    }
+  : {};
+
 export default defineConfig({
   plugins: [react()],
+  // The QuickJS runner worker imports a WASM chunk, so it must be an ES module.
+  worker: {
+    format: "es",
+  },
   define: {
     "import.meta.env.VITE_AXO_VERSION": JSON.stringify(pkg.version),
   },
@@ -27,6 +39,7 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: [".prod-runtime.all-hands.dev", "localhost", "127.0.0.1"],
     proxy,
+    headers: isolationHeaders,
   },
   preview: {
     port,
@@ -34,6 +47,7 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: [".prod-runtime.all-hands.dev", "localhost", "127.0.0.1"],
     proxy,
+    headers: isolationHeaders,
   },
   build: {
     chunkSizeWarningLimit: 700,

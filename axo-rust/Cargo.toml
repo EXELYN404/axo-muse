@@ -12,6 +12,7 @@ members = [
   "crates/axo-updater",
   "crates/axo-memory",
   "crates/axo-claim-verifier",
+  "crates/axo-runner",
 ]
 
 [workspace.package]

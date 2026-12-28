@@ -6,13 +6,16 @@ pub mod browser;
 pub mod canvas;
 pub mod companion;
 pub mod memory;
+pub mod run;
 pub mod chat;
 pub mod subscription;
 pub mod updater;
 pub mod voice;
 pub mod workspace;
 
-use axum::http::StatusCode;
+use axum::extract::Request;
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
@@ -60,6 +63,28 @@ impl From<anyhow::Error> for ApiError {
     }
 }
 
+/// WebContainers needs SharedArrayBuffer, which browsers grant only to
+/// cross-origin isolated pages. The headers are sent only when the opt-in key
+/// is configured, so normal installs keep the plain web security model.
+async fn webcontainer_isolation(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let enabled = std::env::var("AXO_WEBCONTAINER_API_KEY")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    if enabled {
+        let headers = response.headers_mut();
+        headers.insert(
+            header::HeaderName::from_static("cross-origin-opener-policy"),
+            HeaderValue::from_static("same-origin"),
+        );
+        headers.insert(
+            header::HeaderName::from_static("cross-origin-embedder-policy"),
+            HeaderValue::from_static("require-corp"),
+        );
+    }
+    response
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(agent::health))
@@ -78,6 +103,12 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files/manifest", get(workspace::file_manifest))
         .route("/api/files/download", get(workspace::file_download))
         .route("/api/files/zip", get(workspace::file_zip))
+        .route("/api/run/runtime", get(run::runtime))
+        .route("/api/run/prepare", post(run::prepare))
+        .route("/api/run/native", post(run::native))
+        .route("/api/run/native/{id}", get(run::job))
+        .route("/api/run/native/{id}/stop", post(run::stop))
+        .route("/api/run/finalize", post(run::finalize))
         .route("/api/canvas/revise", post(canvas::revise))
         .route("/api/companion/quick", post(companion::quick))
         .route("/api/memory", get(memory::list).post(memory::add))
@@ -119,4 +150,5 @@ pub fn router(state: AppState) -> Router {
         .route("/{*path}", get(crate::web::file))
         .with_state(state)
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(webcontainer_isolation))
 }

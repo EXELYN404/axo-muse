@@ -12,6 +12,11 @@ import type {
   ModeId,
   ProviderKey,
   ProjectsResponse,
+  RunFile,
+  RunFinalizeResult,
+  RunJob,
+  RunRuntime,
+  RunSnapshot,
   RoutingStrategy,
   SkillSearch,
   MemoryFact,
@@ -107,6 +112,17 @@ export const api = {
       `/api/skills?q=${encodeURIComponent(query)}&limit=${limit}`,
     ),
   projects: () => request<ProjectsResponse>("/api/projects"),
+  runRuntime: () => request<RunRuntime>("/api/run/runtime"),
+  runPrepare: (project: string) =>
+    request<RunSnapshot>("/api/run/prepare", post({ project })),
+  runNative: (run_id: string, entry: string) =>
+    request<RunJob>("/api/run/native", post({ run_id, entry })),
+  runStatus: (run_id: string) =>
+    request<RunJob>(`/api/run/native/${encodeURIComponent(run_id)}`),
+  runStop: (run_id: string) =>
+    request<RunJob>(`/api/run/native/${encodeURIComponent(run_id)}/stop`, post({})),
+  runFinalize: (run_id: string, action: "save" | "discard", files?: RunFile[]) =>
+    request<RunFinalizeResult>("/api/run/finalize", post({ run_id, action, files })),
   openProject: (name: string) =>
     request<{ name: string; files: ProjectsResponse["projects"][number]["files"] }>(
       `/api/projects/${encodeURIComponent(name)}`,
