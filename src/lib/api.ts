@@ -177,6 +177,16 @@ export const api = {
     request<{ pipecat_url: string; pipecat_online: boolean; mode: string; fallback: string }>(
       `/api/voice/status${pipecatUrl ? `?pipecat_url=${encodeURIComponent(pipecatUrl)}` : ""}`,
     ),
+  voiceOpening: (body: {
+    direction: "outgoing" | "incoming";
+    reason?: string;
+    title?: string;
+    language?: "id" | "en";
+  }) =>
+    request<{ ok: boolean; opening: string; direction: string; source: string; facts_used: number }>(
+      "/api/voice/opening",
+      post(body),
+    ),
   voiceTts: (text: string, voice: string) =>
     request<{ ok: boolean; mode: string }>("/api/voice/tts", post({ text, voice })),
   triggerIncoming: (reason: string, title: string) =>

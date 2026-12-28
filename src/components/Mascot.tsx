@@ -13,7 +13,7 @@ export function CompanionAvatar({
 }) {
   return (
     <span
-      className={`companion-avatar${working ? " working" : ""}${alive ? " alive" : ""}`}
+      className={`companion-avatar motion-keep${working ? " working" : ""}${alive ? " alive" : ""}`}
       aria-hidden="true"
     >
       <span className="companion-body" />
@@ -37,10 +37,30 @@ export function Mascot({ working = false }: { working?: boolean }) {
   );
 }
 
-export function MascotHome({ greeting }: { greeting: string }) {
+export function MascotHome({
+  greeting,
+  onOpenActions,
+  actionsLabel = "Open Axo actions",
+}: {
+  greeting: string;
+  onOpenActions?: () => void;
+  actionsLabel?: string;
+}) {
+  const mascot = <Mascot />;
   return (
     <div className="axo-home">
-      <Mascot />
+      {onOpenActions ? (
+        <button
+          type="button"
+          className="axo-mascot-button"
+          onClick={onOpenActions}
+          aria-label={actionsLabel}
+        >
+          {mascot}
+        </button>
+      ) : (
+        mascot
+      )}
       <span className="axo-mascot-badge">Axo</span>
       <h1 className="axo-home-title">{greeting}</h1>
       <p className="axo-home-sub">What's on your mind?</p>

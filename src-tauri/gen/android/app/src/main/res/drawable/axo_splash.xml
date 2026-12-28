@@ -4,8 +4,8 @@
     <shape android:shape="rectangle">
       <gradient
           android:angle="270"
-          android:startColor="#0E1620"
-          android:centerColor="#09090B"
+          android:startColor="#0C1319"
+          android:centerColor="#08090B"
           android:endColor="#050506"
           android:type="linear" />
     </shape>
@@ -14,5 +14,5 @@
       android:width="132dp"
       android:height="132dp"
       android:gravity="center"
-      android:drawable="@drawable/axo_splash_mark" />
+      android:drawable="@drawable/axo_splash_mascot" />
 </layer-list>

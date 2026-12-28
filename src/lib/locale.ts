@@ -115,6 +115,96 @@ export type UiCopy = {
   autoIncoming: string;
   bargeIn: string;
   checkUpdates: string;
+  close: string;
+  quickActions: string;
+  quickActionsHint: string;
+  actionsLabel: string;
+  actionClipboard: string;
+  actionClipboardHint: string;
+  actionCall: string;
+  actionCallHint: string;
+  actionNewChat: string;
+  actionNewChatHint: string;
+  actionGoals: string;
+  actionGoalsHint: string;
+  actionAbout: string;
+  actionAboutHint: string;
+  clipboardTitle: string;
+  clipboardSubtitle: string;
+  clipboardRead: string;
+  clipboardEmpty: string;
+  clipboardBlocked: string;
+  clipboardPlaceholder: string;
+  clipboardSummarise: string;
+  clipboardReply: string;
+  clipboardExplain: string;
+  clipboardRemember: string;
+  clipboardWorking: string;
+  clipboardContinue: string;
+  settingsTitle: string;
+  settingsSubtitle: string;
+  appearance: string;
+  dark: string;
+  light: string;
+  language: string;
+  auto: string;
+  indonesian: string;
+  english: string;
+  mascotAnimation: string;
+  mascotAnimationHint: string;
+  executionKicker: string;
+  executionManual: string;
+  executionNormal: string;
+  executionAuto: string;
+  executionManualHint: string;
+  executionNormalHint: string;
+  executionAutoHint: string;
+  engineKicker: string;
+  zeroSetup: string;
+  zeroSetupHint: string;
+  fullQuota: string;
+  fullQuotaHint: string;
+  active: string;
+  monthlyBudget: string;
+  models: string;
+  providers: string;
+  requests: string;
+  strategy: string;
+  balanced: string;
+  smartest: string;
+  fastest: string;
+  reliable: string;
+  provider: string;
+  pasteKey: string;
+  addKey: string;
+  keysEncrypted: string;
+  voiceKicker: string;
+  pipecatStatus: string;
+  pipecatOnline: string;
+  pipecatOffline: string;
+  pipecatUrlPlaceholder: string;
+  voiceLabel: string;
+  voiceTestLine: string;
+  ringtone: string;
+  listen: string;
+  checkStatus: string;
+  updatesKicker: string;
+  aboutKicker: string;
+  aboutLine: string;
+  aboutSmall: string;
+  memoryKicker: string;
+  memorySearch: string;
+  memoryEmpty: string;
+  memoryAddPlaceholder: string;
+  memoryAdd: string;
+  kindFact: string;
+  kindPreference: string;
+  kindPerson: string;
+  kindGoal: string;
+  memorySave: string;
+  memoryCancel: string;
+  voiceAria: string;
+  ringtoneAria: string;
 };
 
 export function uiCopy(language: Language): UiCopy {
@@ -124,6 +214,96 @@ export function uiCopy(language: Language): UiCopy {
       autoIncoming: "Panggilan Masuk Otomatis dari Goals",
       bargeIn: "Barge-In",
       checkUpdates: "Periksa Pembaruan",
+      close: "Tutup",
+      quickActions: "Aksi Cepat",
+      quickActionsHint: "Mau ke mana sekarang?",
+      actionsLabel: "Buka aksi Axo",
+      actionClipboard: "Clipboard",
+      actionClipboardHint: "Ringkas, balas, atau ingat teks yang kamu salin",
+      actionCall: "Telepon Axo",
+      actionCallHint: "Mulai panggilan suara dua arah",
+      actionNewChat: "Chat Baru",
+      actionNewChatHint: "Mulai percakapan dari awal",
+      actionGoals: "Goals",
+      actionGoalsHint: "Lihat dan atur target kamu",
+      actionAbout: "Tentang Axo",
+      actionAboutHint: "Versi, mesin, dan lisensi",
+      clipboardTitle: "Clipboard",
+      clipboardSubtitle: "Tempel atau baca teks, lalu minta Axo mengolahnya",
+      clipboardRead: "Baca clipboard",
+      clipboardEmpty: "Clipboard kosong. Tempel teks di bawah.",
+      clipboardBlocked: "Akses clipboard diblokir di sini. Tempel teks di bawah.",
+      clipboardPlaceholder: "Tempel pesan, paragraf, atau tautan",
+      clipboardSummarise: "Ringkas",
+      clipboardReply: "Draf balasan",
+      clipboardExplain: "Jelaskan",
+      clipboardRemember: "Ingat",
+      clipboardWorking: "Memproses…",
+      clipboardContinue: "Lanjutkan di chat",
+      settingsTitle: "Pengaturan",
+      settingsSubtitle: "Atur cara Axo berjalan di perangkat ini.",
+      appearance: "Tampilan",
+      dark: "Gelap",
+      light: "Terang",
+      language: "Bahasa",
+      auto: "Otomatis",
+      indonesian: "Indonesia",
+      english: "English",
+      mascotAnimation: "Animasi maskot",
+      mascotAnimationHint: "Tetap gerakkan maskot walau mode Kurangi Gerakan aktif.",
+      executionKicker: "Mode eksekusi agen",
+      executionManual: "Manual",
+      executionNormal: "Normal",
+      executionAuto: "Otomatis",
+      executionManualHint: "Axo bertanya sebelum menjalankan alat atau menulis berkas.",
+      executionNormalHint: "Alat baca jalan sendiri; penulisan berkas tetap minta izin.",
+      executionAutoHint: "Axo menulis ke workspace tanpa bertanya. Cocok untuk proyek coba-coba.",
+      engineKicker: "Mesin FreeLLMAPI & kuota",
+      zeroSetup: "Tanpa Setup",
+      zeroSetupHint: "Tanpa API key. Axo memilih dari kumpulan gratis bawaan di semua mode.",
+      fullQuota: "Kuota Penuh",
+      fullQuotaHint: "Tambah API key gratis untuk miliaran token per bulan dan cadangan.",
+      active: "Aktif",
+      monthlyBudget: "Anggaran token bulanan",
+      models: "model",
+      providers: "penyedia",
+      requests: "permintaan",
+      strategy: "Strategi routing",
+      balanced: "Seimbang",
+      smartest: "Terpintar",
+      fastest: "Tercepat",
+      reliable: "Andal",
+      provider: "Penyedia",
+      pasteKey: "Tempel API key",
+      addKey: "Tambah API key",
+      keysEncrypted: "API key dienkripsi mesin Rust dan tidak pernah keluar dari perangkat ini.",
+      voiceKicker: "Panggilan Suara AI",
+      pipecatStatus: "Status mesin Pipecat",
+      pipecatOnline: "online",
+      pipecatOffline: "offline",
+      pipecatUrlPlaceholder: "URL server Pipecat (opsional)",
+      voiceLabel: "Suara Axo",
+      voiceTestLine: "Halo, ini tes suara Axo.",
+      ringtone: "Nada dering",
+      listen: "Dengarkan",
+      checkStatus: "Cek status",
+      updatesKicker: "Pembaruan",
+      aboutKicker: "Tentang",
+      aboutLine: "Axo oleh Exelyn Research",
+      aboutSmall: "Versi {v} · privasi, mesin, dan lisensi",
+      memoryKicker: "Memori",
+      memorySearch: "Cari yang diingat Axo",
+      memoryEmpty: "Belum ada. Tulis “ingat: …” di chat, atau tambah fakta di bawah.",
+      memoryAddPlaceholder: "Tambah sesuatu yang Axo harus ingat",
+      memoryAdd: "Tambah",
+      kindFact: "fakta",
+      kindPreference: "preferensi",
+      kindPerson: "orang",
+      kindGoal: "tujuan",
+      memorySave: "Simpan memori",
+      memoryCancel: "Batal",
+      voiceAria: "Suara",
+      ringtoneAria: "Nada dering",
     };
   }
   return {
@@ -131,6 +311,96 @@ export function uiCopy(language: Language): UiCopy {
     autoIncoming: "Incoming calls from Goals",
     bargeIn: "Barge-in",
     checkUpdates: "Check for updates",
+    close: "Close",
+    quickActions: "Quick actions",
+    quickActionsHint: "Where to next?",
+    actionsLabel: "Open Axo actions",
+    actionClipboard: "Clipboard",
+    actionClipboardHint: "Summarise, reply to, or remember copied text",
+    actionCall: "Call Axo",
+    actionCallHint: "Start a two-way voice call",
+    actionNewChat: "New chat",
+    actionNewChatHint: "Start a fresh conversation",
+    actionGoals: "Goals",
+    actionGoalsHint: "See and set your targets",
+    actionAbout: "About Axo",
+    actionAboutHint: "Version, engine, and licenses",
+    clipboardTitle: "Clipboard",
+    clipboardSubtitle: "Paste or read text, then let Axo work on it",
+    clipboardRead: "Read clipboard",
+    clipboardEmpty: "The clipboard is empty. Paste below instead.",
+    clipboardBlocked: "Clipboard access is blocked here. Paste below instead.",
+    clipboardPlaceholder: "Paste a message, a paragraph, or a link",
+    clipboardSummarise: "Summarise",
+    clipboardReply: "Draft a reply",
+    clipboardExplain: "Explain",
+    clipboardRemember: "Remember",
+    clipboardWorking: "Working…",
+    clipboardContinue: "Continue in chat",
+    settingsTitle: "Settings",
+    settingsSubtitle: "Shape how Axo runs on this device.",
+    appearance: "Appearance",
+    dark: "Dark",
+    light: "Light",
+    language: "Language",
+    auto: "Auto",
+    indonesian: "Indonesia",
+    english: "English",
+    mascotAnimation: "Mascot animation",
+    mascotAnimationHint: "Keep the mascot moving even when Reduce Motion is on.",
+    executionKicker: "Agent execution mode",
+    executionManual: "Manual",
+    executionNormal: "Normal",
+    executionAuto: "Auto",
+    executionManualHint: "Axo asks before any tool runs or any file is written.",
+    executionNormalHint: "Read-only tools run on their own; writes still need your approval.",
+    executionAutoHint: "Axo writes to the workspace without asking. Best for scratch projects.",
+    engineKicker: "FreeLLMAPI engine & quota",
+    zeroSetup: "Zero-Setup",
+    zeroSetupHint: "No API key. Axo routes across the built-in free pool in every mode.",
+    fullQuota: "Full Quota",
+    fullQuotaHint: "Add free-tier keys for billions of tokens a month and failover.",
+    active: "Active",
+    monthlyBudget: "Monthly token budget",
+    models: "models",
+    providers: "providers",
+    requests: "requests",
+    strategy: "Routing strategy",
+    balanced: "Balanced",
+    smartest: "Smartest",
+    fastest: "Fastest",
+    reliable: "Reliable",
+    provider: "Provider",
+    pasteKey: "Paste key",
+    addKey: "Add key",
+    keysEncrypted: "Keys are encrypted at rest by the Rust engine and never leave this device.",
+    voiceKicker: "AI Voice Call",
+    pipecatStatus: "Pipecat engine status",
+    pipecatOnline: "online",
+    pipecatOffline: "offline",
+    pipecatUrlPlaceholder: "Pipecat server URL (optional)",
+    voiceLabel: "Axo voice",
+    voiceTestLine: "Hello, this is an Axo voice test.",
+    ringtone: "Ringtone",
+    listen: "Listen",
+    checkStatus: "Check status",
+    updatesKicker: "Updates",
+    aboutKicker: "About",
+    aboutLine: "Axo by Exelyn Research",
+    aboutSmall: "Version {v} · privacy, engine and licenses",
+    memoryKicker: "Memory",
+    memorySearch: "Search what Axo remembers",
+    memoryEmpty: "Nothing yet. Say “remember: …” in a chat, or add a fact below.",
+    memoryAddPlaceholder: "Add something Axo should remember",
+    memoryAdd: "Add",
+    kindFact: "fact",
+    kindPreference: "preference",
+    kindPerson: "person",
+    kindGoal: "goal",
+    memorySave: "Save memory",
+    memoryCancel: "Cancel",
+    voiceAria: "Voice",
+    ringtoneAria: "Ringtone",
   };
 }
 

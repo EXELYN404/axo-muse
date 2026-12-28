@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { renderAsync } from "docx-preview";
-import * as XLSX from "xlsx";
-import { PPTXViewer } from "pptxviewjs";
 import { api } from "../lib/api";
 
 type Props = { path: string; url?: string };
+
+type PptxViewerLike = {
+  loadFile: (buffer: ArrayBuffer) => Promise<void>;
+  getSlideCount: () => number;
+  render: (canvas: HTMLCanvasElement, options: { slideIndex: number }) => Promise<void>;
+  destroy: () => void;
+};
 
 function useArrayBuffer(url: string) {
   const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
@@ -39,9 +43,12 @@ function DocxPreview({ url }: { url: string }) {
     const container = containerRef.current;
     container.innerHTML = "";
     let cancelled = false;
-    renderAsync(buffer, container).catch(() => {
-      if (!cancelled) container.textContent = "Could not render this document.";
-    });
+    // docx-preview is heavy and only needed when a Word file is opened.
+    void import("docx-preview")
+      .then(({ renderAsync }) => renderAsync(buffer, container))
+      .catch(() => {
+        if (!cancelled) container.textContent = "Could not render this document.";
+      });
     return () => {
       cancelled = true;
     };
@@ -56,14 +63,22 @@ function XlsxPreview({ url }: { url: string }) {
   const [html, setHtml] = useState<string>("");
   useEffect(() => {
     if (!buffer) return;
-    try {
-      const workbook = XLSX.read(buffer, { type: "array" });
-      const firstSheet = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[firstSheet];
-      setHtml(XLSX.utils.sheet_to_html(sheet));
-    } catch {
-      setHtml("");
-    }
+    let cancelled = false;
+    // xlsx is loaded on demand so chat boot stays light.
+    void import("xlsx")
+      .then((XLSX) => {
+        if (cancelled) return;
+        const workbook = XLSX.read(buffer, { type: "array" });
+        const firstSheet = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[firstSheet];
+        setHtml(XLSX.utils.sheet_to_html(sheet));
+      })
+      .catch(() => {
+        if (!cancelled) setHtml("");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [buffer]);
   if (error) return <div className="axo-binary-error">{error}</div>;
   if (!buffer) return <div className="axo-binary-loading">Loading sheet…</div>;
@@ -78,7 +93,7 @@ function XlsxPreview({ url }: { url: string }) {
 
 function PptxPreview({ url }: { url: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const viewerRef = useRef<InstanceType<typeof PPTXViewer> | null>(null);
+  const viewerRef = useRef<PptxViewerLike | null>(null);
   const { buffer, error } = useArrayBuffer(url);
   const [slideCount, setSlideCount] = useState(0);
   const [current, setCurrent] = useState(0);
@@ -86,15 +101,18 @@ function PptxPreview({ url }: { url: string }) {
   useEffect(() => {
     if (!buffer || !canvasRef.current) return;
     let cancelled = false;
-    const viewer = new PPTXViewer({ canvas: canvasRef.current });
-    viewerRef.current = viewer;
-    viewer
-      .loadFile(buffer)
-      .then(() => {
+    let viewer: PptxViewerLike | null = null;
+    // pptxviewjs is loaded on demand for the same reason as xlsx.
+    void import("pptxviewjs")
+      .then(async ({ PPTXViewer }) => {
+        if (cancelled || !canvasRef.current) return;
+        viewer = new PPTXViewer({ canvas: canvasRef.current }) as unknown as PptxViewerLike;
+        viewerRef.current = viewer;
+        await viewer.loadFile(buffer);
         if (cancelled) return;
         setSlideCount(viewer.getSlideCount());
         setCurrent(0);
-        return viewer.render(canvasRef.current, { slideIndex: 0 });
+        await viewer.render(canvasRef.current, { slideIndex: 0 });
       })
       .catch(() => {
         if (!cancelled && canvasRef.current) {
@@ -104,7 +122,7 @@ function PptxPreview({ url }: { url: string }) {
       });
     return () => {
       cancelled = true;
-      viewer.destroy();
+      viewer?.destroy();
       viewerRef.current = null;
     };
   }, [buffer]);

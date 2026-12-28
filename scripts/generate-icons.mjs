@@ -1,59 +1,115 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 
 const run = promisify(execFile);
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
-const svg = await readFile(resolve(root, "public/icon.svg"));
-const mark = await readFile(resolve(root, "public/icon-mark.svg"));
+const plushPath = resolve(root, "src/assets/companion/plush.png");
+const plush = await readFile(plushPath);
+const plushData = `data:image/png;base64,${plush.toString("base64")}`;
+
 await mkdir(resolve(root, "public"), { recursive: true });
-for (const size of [192, 512]) {
-  await sharp(svg, { density: 384 })
-    .resize(size, size)
-    .png({ compressionLevel: 9 })
-    .toFile(resolve(root, `public/icon-${size}.png`));
-  console.log(`wrote public/icon-${size}.png`);
+
+// The mascot is the only mark: no monogram, no letter A. The 204px plush is
+// upscaled once here and composed into a dark plate so every launcher, PWA
+// icon, and splash uses the same cream-and-blush character.
+const plushBlush = await sharp(plush)
+  .resize(780, 780, { kernel: "lanczos3" })
+  .modulate({ hue: 322, saturation: 1.7 })
+  .png()
+  .toBuffer();
+const blushData = `data:image/png;base64,${plushBlush.toString("base64")}`;
+
+const plate = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#18181B"/>
+      <stop offset="1" stop-color="#09090B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="30%" r="70%">
+      <stop offset="0" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="disc" cx="50%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#ECECEE"/>
+    </radialGradient>
+    <clipPath id="round"><rect width="1024" height="1024" rx="228"/></clipPath>
+    <clipPath id="circle"><circle cx="512" cy="512" r="356"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+    <rect x="14" y="14" width="996" height="996" rx="216" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="4"/>
+    <circle cx="512" cy="512" r="356" fill="url(#disc)"/>
+    <g clip-path="url(#circle)">
+      <image href="${blushData}" x="172" y="192" width="680" height="680" preserveAspectRatio="xMidYMid meet"/>
+    </g>
+  </g>
+</svg>`;
+
+const master = await sharp(Buffer.from(plate)).png().toBuffer();
+for (const size of [1024, 512, 192, 180]) {
+  const name = size === 1024 ? "icon.png" : size === 180 ? "apple-touch-icon.png" : `icon-${size}.png`;
+  await sharp(master).resize(size, size, { kernel: "lanczos3" }).png({ compressionLevel: 9 }).toFile(resolve(root, "public", name));
+  console.log(`wrote public/${name}`);
 }
 
-// The desktop and Android icon sets come from the same monogram.
-await run(resolve(root, "node_modules/.bin/tauri"), ["icon", "public/icon.svg"], {
-  cwd: root,
-});
+// Desktop + Android base sets (Tauri reads the 1024 master).
+await run(resolve(root, "node_modules/.bin/tauri"), ["icon", "public/icon.png"], { cwd: root });
 console.log("wrote src-tauri/icons/**");
+
+// The mascot disc on a transparent canvas, shared by the adaptive icon and both
+// splash layers so the native handover matches the web BootSplash.
+const discSvg = (canvas, radius) => `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas}" height="${canvas}" viewBox="0 0 ${canvas} ${canvas}">
+  <defs>
+    <radialGradient id="disc" cx="50%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#ECECEE"/>
+    </radialGradient>
+    <clipPath id="circle"><circle cx="${canvas / 2}" cy="${canvas / 2}" r="${radius}"/></clipPath>
+  </defs>
+  <circle cx="${canvas / 2}" cy="${canvas / 2}" r="${radius}" fill="url(#disc)"/>
+  <g clip-path="url(#circle)">
+    <image href="${blushData}" x="${canvas / 2 - radius * 0.96}" y="${canvas / 2 - radius * 0.9}" width="${radius * 1.92}" height="${radius * 1.92}" preserveAspectRatio="xMidYMid meet"/>
+  </g>
+</svg>`;
+
+const gradientBackground = `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+  <gradient
+      android:angle="315"
+      android:startColor="#1C1C21"
+      android:endColor="#09090B"
+      android:type="linear" />
+</shape>
+`;
 
 const androidRes = resolve(root, "src-tauri/gen/android/app/src/main/res");
 const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 
 if (existsSync(androidRes)) {
-  // Gradle reads the generated project's own res/ tree, so the launcher art has
-  // to be copied across too.
   for (const density of Object.keys(densities)) {
     await mkdir(resolve(androidRes, `mipmap-${density}`), { recursive: true });
-    await cp(
-      resolve(root, `src-tauri/icons/android/mipmap-${density}`),
-      resolve(androidRes, `mipmap-${density}`),
-      { recursive: true },
-    );
+    await cp(resolve(root, `src-tauri/icons/android/mipmap-${density}`), resolve(androidRes, `mipmap-${density}`), { recursive: true });
   }
 
-  // `tauri icon` builds the adaptive foreground from the full plate, so the
-  // launcher crops a rounded square inside its own mask and the mark ends up
-  // small on a black blob. The foreground is rebuilt from the mark alone.
+  // Adaptive foreground: the mascot disc alone, centred in the 108dp mask.
   for (const [density, factor] of Object.entries(densities)) {
     const px = Math.round(108 * factor);
-    await sharp(mark, { density: 384 })
-      .resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    const disc = await sharp(Buffer.from(discSvg(1024, 400))).resize(px, px, { kernel: "lanczos3" }).png().toBuffer();
+    await sharp({
+      create: { width: px, height: px, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: disc, gravity: "center" }])
       .png({ compressionLevel: 9 })
       .toFile(resolve(androidRes, `mipmap-${density}`, "ic_launcher_foreground.png"));
   }
 
-  // Android 8+ renders the adaptive icon, and the anydpi directory was never
-  // copied from src-tauri/icons/android, so the launcher fell back to the flat
-  // PNG plate.
   await mkdir(resolve(androidRes, "mipmap-anydpi-v26"), { recursive: true });
   const adaptive = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -64,32 +120,19 @@ if (existsSync(androidRes)) {
   for (const name of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
     await writeFile(resolve(androidRes, "mipmap-anydpi-v26", name), adaptive);
   }
-
-  // `tauri icon` also drops a white color under values/ that nothing reads now
-  // that the adaptive background is the gradient drawable.
   await rm(resolve(androidRes, "values/ic_launcher_background.xml"), { force: true });
+  await mkdir(resolve(androidRes, "drawable"), { recursive: true });
+  await writeFile(resolve(androidRes, "drawable/ic_launcher_background.xml"), gradientBackground);
 
-  await writeFile(
-    resolve(androidRes, "drawable/ic_launcher_background.xml"),
-    `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-  <gradient
-      android:angle="315"
-      android:startColor="#1C1C21"
-      android:endColor="#09090B"
-      android:type="linear" />
-</shape>
-`,
-  );
-
-  // Splash art: the mark on the window background, plus a larger copy for the
-  // Android 12 system splash.
+  // Splash art. The window background shows the 132dp mascot disc and uses the
+  // exact gradient of the web BootSplash; Android 12's animated icon gets the
+  // same disc on a transparent canvas so the handover never looks like a
+  // second splash.
   await mkdir(resolve(androidRes, "drawable-nodpi"), { recursive: true });
-  await sharp(mark, { density: 384 })
-    .resize(360, 360, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png({ compressionLevel: 9 })
-    .toFile(resolve(androidRes, "drawable-nodpi/axo_splash_mark.png"));
+  await sharp(Buffer.from(discSvg(1024, 460))).resize(396, 396, { kernel: "lanczos3" }).png({ compressionLevel: 9 })
+    .toFile(resolve(androidRes, "drawable-nodpi/axo_splash_mascot.png"));
+  await sharp(Buffer.from(discSvg(1024, 256))).resize(512, 512, { kernel: "lanczos3" }).png({ compressionLevel: 9 })
+    .toFile(resolve(androidRes, "drawable-nodpi/axo_splash_icon.png"));
 
   await writeFile(
     resolve(androidRes, "drawable/axo_splash.xml"),
@@ -99,8 +142,8 @@ if (existsSync(androidRes)) {
     <shape android:shape="rectangle">
       <gradient
           android:angle="270"
-          android:startColor="#0E1620"
-          android:centerColor="#09090B"
+          android:startColor="#0C1319"
+          android:centerColor="#08090B"
           android:endColor="#050506"
           android:type="linear" />
     </shape>
@@ -109,8 +152,38 @@ if (existsSync(androidRes)) {
       android:width="132dp"
       android:height="132dp"
       android:gravity="center"
-      android:drawable="@drawable/axo_splash_mark" />
+      android:drawable="@drawable/axo_splash_mascot" />
 </layer-list>
+`,
+  );
+  await writeFile(
+    resolve(androidRes, "values-v31/themes.xml"),
+    `<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+ draws its own splash before the first frame. Its icon and
+         background match the web BootSplash mascot disc and gradient, so the
+         native splash flows into the web layer as one continuous screen. -->
+    <style name="Theme.axo" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/axo_splash</item>
+        <item name="android:statusBarColor">@color/axo_paper</item>
+        <item name="android:navigationBarColor">@color/axo_paper</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/axo_splash_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/axo_splash_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">400</item>
+    </style>
+</resources>
+`,
+  );
+  await writeFile(
+    resolve(androidRes, "values/colors.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="axo_paper">#FF09090B</color>
+    <color name="axo_splash_bg">#FF09090B</color>
+</resources>
 `,
   );
 

@@ -1,6 +1,3 @@
-import "@fontsource/dm-sans/400.css";
-import "@fontsource/dm-sans/500.css";
-import "@fontsource/dm-sans/600.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -8,7 +5,7 @@ import { CallPreview, isCallPreview } from "./CallPreview";
 import { OverlayPreview, isOverlayPreview } from "./OverlayPreview";
 import { RingtonePreview, isTonePreview } from "./RingtonePreview";
 import { BootSplash } from "./SplashScreen";
-import { applyTheme, readSettings } from "./lib/settings";
+import { applyMascotMotion, applyTheme, readSettings } from "./lib/settings";
 import "./motion.css";
 import "./companion-avatar.css";
 import "./styles/tokens.css";
@@ -22,9 +19,12 @@ import "./styles/overlay-preview.css";
 import "./styles/pages.css";
 import "./styles/settings.css";
 import "./styles/splash.css";
+import "./styles/fonts.css";
 import "./styles/subscription.css";
 
-applyTheme(readSettings().theme);
+const initialSettings = readSettings();
+applyTheme(initialSettings.theme);
+applyMascotMotion(initialSettings.mascotMotion);
 
 // The iOS keyboard shrinks the visual viewport without resizing the layout
 // viewport, so size the shell to the visible area.

@@ -69,7 +69,7 @@ a {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(124px + env(safe-area-inset-top));
+  height: calc(156px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   z-index: 30;
   pointer-events: none;
@@ -334,10 +334,21 @@ a {
   }
 }
 
+/* Reduce Motion turns movement into a crossfade. The mascot keeps its idle
+   life unless the person switches "Mascot animation" off in Settings. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not(.motion-keep, .motion-keep *),
+  *:not(.motion-keep, .motion-keep *)::before,
+  *:not(.motion-keep, .motion-keep *)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  html[data-mascot-motion="off"] .motion-keep,
+  html[data-mascot-motion="off"] .motion-keep *,
+  html[data-mascot-motion="off"] .motion-keep *::before,
+  html[data-mascot-motion="off"] .motion-keep *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

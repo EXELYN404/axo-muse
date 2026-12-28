@@ -1,6 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "targets": ["deb"]
+    "targets": ["deb"],
+    "resources": {
+      "../axo-voice-pipecat/server.py": "axo-voice-pipecat/server.py",
+      "../axo-voice-pipecat/requirements.txt": "axo-voice-pipecat/requirements.txt"
+    }
   }
 }

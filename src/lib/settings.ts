@@ -17,6 +17,8 @@ export type Settings = {
   autoIncoming: boolean;
   bargeIn: boolean;
   council: boolean;
+  /** Keep the mascot moving even when the system asks for reduced motion. */
+  mascotMotion: boolean;
 };
 
 const KEY = "axo.settings.v1";
@@ -34,6 +36,7 @@ export const defaultSettings: Settings = {
   autoIncoming: true,
   bargeIn: true,
   council: false,
+  mascotMotion: true,
 };
 
 export function readSettings(): Settings {
@@ -65,6 +68,7 @@ export function readSettings(): Settings {
       autoIncoming: parsed.autoIncoming !== false,
       bargeIn: parsed.bargeIn !== false,
       council: parsed.council === true,
+      mascotMotion: parsed.mascotMotion !== false,
     };
   } catch {
     return { ...defaultSettings };
@@ -83,4 +87,9 @@ export function applyTheme(theme: Settings["theme"]) {
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
   meta?.setAttribute("content", theme === "dark" ? "#09090B" : "#F6F5F0");
+}
+
+/** `.motion-keep` survives Reduce Motion unless the person turns this off. */
+export function applyMascotMotion(enabled: boolean) {
+  document.documentElement.dataset.mascotMotion = enabled ? "on" : "off";
 }

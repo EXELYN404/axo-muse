@@ -40,6 +40,7 @@ describe("settings", () => {
       autoIncoming: false,
       bargeIn: false,
       council: true,
+      mascotMotion: false,
     };
     writeSettings(next);
     expect(readSettings()).toEqual(next);

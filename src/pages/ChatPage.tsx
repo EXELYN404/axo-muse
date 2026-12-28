@@ -44,6 +44,8 @@ export function ChatPage({
   onSessionChange,
   onSessionsChanged,
   onEmptyChange,
+  onOpenActions,
+  actionsLabel,
 }: {
   settings: Settings;
   onSettingsChange?: (patch: Partial<Settings>) => void;
@@ -56,6 +58,8 @@ export function ChatPage({
   onOpenHistory?: () => void;
   onSessionsChanged: () => void;
   onEmptyChange?: (empty: boolean) => void;
+  onOpenActions?: () => void;
+  actionsLabel?: string;
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -368,7 +372,11 @@ export function ChatPage({
       <div className="chat-timeline axo-chat-scroll" ref={scroller}>
         {empty ? (
           <div className="axo-chat-empty">
-            <MascotHome greeting={greeting()} />
+            <MascotHome
+              greeting={greeting()}
+              onOpenActions={onOpenActions}
+              actionsLabel={actionsLabel}
+            />
             <div className="axo-suggestions">
               {SUGGESTIONS.map((suggestion) => (
                 <button

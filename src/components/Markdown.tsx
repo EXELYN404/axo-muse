@@ -1,10 +1,14 @@
 import { MarkdownTextPrimitive, type CodeHeaderProps, type SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
 import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
-import { useEffect, useMemo, useState, type ComponentPropsWithoutRef } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ComponentType,
+} from "react";
 import ReactMarkdown from "react-markdown";
-import { Prism as Highlight } from "react-syntax-highlighter";
-import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -122,15 +126,62 @@ function AxoCodeHeader({ language, code }: CodeHeaderProps) {
   );
 }
 
+type HighlightParts = {
+  Highlight: ComponentType<Record<string, unknown>>;
+  oneDark: Record<string, unknown>;
+  oneLight: Record<string, unknown>;
+};
+
 function AxoSyntaxHighlighter({ language, code }: SyntaxHighlighterProps) {
   const theme = useTheme();
   const lang = highlighterLanguage(language);
+  const [parts, setParts] = useState<HighlightParts | null>(null);
 
+  // The Prism highlighter and its themes are large; load them only when a
+  // code block is actually on screen.
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      import("react-syntax-highlighter"),
+      import("react-syntax-highlighter/dist/esm/styles/prism"),
+    ]).then(([highlighter, styles]) => {
+      if (cancelled) return;
+      setParts({
+        Highlight: highlighter.Prism as unknown as ComponentType<Record<string, unknown>>,
+        oneDark: styles.oneDark as unknown as Record<string, unknown>,
+        oneLight: styles.oneLight as unknown as Record<string, unknown>,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!parts) {
+    return (
+      <div className="axo-code-body">
+        <pre
+          style={{
+            margin: 0,
+            padding: "10px 12px 12px",
+            fontSize: "13px",
+            lineHeight: "1.6",
+            whiteSpace: "pre-wrap",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          }}
+        >
+          {code.replace(/\n$/, "")}
+        </pre>
+      </div>
+    );
+  }
+
+  const Highlight = parts.Highlight;
   return (
     <div className="axo-code-body">
       <Highlight
         language={lang}
-        style={theme === "dark" ? oneDark : oneLight}
+        style={theme === "dark" ? parts.oneDark : parts.oneLight}
         PreTag="div"
         customStyle={{
           margin: 0,

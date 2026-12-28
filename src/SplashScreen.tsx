@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { CompanionAvatar } from "./components/Mascot";
 
-const MIN_MS = 1100;
-const FADE_MS = 420;
+const MIN_MS = 650;
+const FADE_MS = 320;
 
 /**
  * Boot splash. The native window background only paints the mark, so this layer

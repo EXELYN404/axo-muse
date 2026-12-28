@@ -40,3 +40,9 @@ axum = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 async-stream = "0.3"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
+
+[profile.release]
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1

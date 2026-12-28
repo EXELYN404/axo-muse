@@ -47,6 +47,19 @@
   padding-top: 4px;
 }
 
+.axo-mascot-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  transition: transform 140ms ease-out;
+}
+
+.axo-mascot-button:active {
+  transform: scale(0.95);
+}
+
 .axo-mascot {
   width: 104px;
   height: 104px;
@@ -788,12 +801,13 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  padding: 6px 6px 5px;
+  padding: 4px 6px 5px;
   resize: none;
   font: inherit;
   font-size: 16px;
   line-height: 23px;
   height: 32px;
+  text-align: left;
   max-height: 126px;
   outline: none;
   color: var(--ink);
@@ -817,14 +831,9 @@
 }
 
 .composer-send {
-  background: #cbe5ff;
-  color: #111112;
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
   transition: transform 120ms ease-out, opacity 120ms ease-out;
-}
-
-:root[data-theme="dark"] .composer-send {
-  background: #0b4f8a;
-  color: #ffffff;
 }
 
 .composer-send:disabled {

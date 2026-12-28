@@ -1,8 +1,9 @@
-import { ClipboardPaste, Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import type { ModeId, Session } from "../shared/types";
 import { BottomNav, TABS, type TabId } from "./components/BottomNav";
 import { HistoryDrawer } from "./components/HistoryDrawer";
+import { ActionSheet } from "./components/ActionSheet";
 import { CompanionAvatar } from "./components/Mascot";
 import { SubscriptionPill } from "./components/SubscriptionPill";
 import { CallOverlay } from "./components/VoiceCall";
@@ -10,19 +11,33 @@ import { AuthGateScreen } from "./components/AuthGateScreen";
 import { api } from "./lib/api";
 import { useAuth } from "./lib/auth";
 import { deleteSession, listSessions } from "./lib/history";
-import { resolveLanguage } from "./lib/locale";
-import { axoPresence, usePresence } from "./lib/presence";
-import { applyTheme, readSettings, writeSettings, type Settings } from "./lib/settings";
+import { resolveLanguage, uiCopy } from "./lib/locale";
+import { axoPresence, consumeOverlayAction, usePresence } from "./lib/presence";
+import {
+  applyMascotMotion,
+  applyTheme,
+  readSettings,
+  writeSettings,
+  type Settings,
+} from "./lib/settings";
 import { UPGRADE_EVENT, useSubscription } from "./lib/subscription";
 import { followStagedBundle } from "./lib/updater";
 import { useVoiceCall } from "./lib/voice-call";
-import { AboutPage } from "./pages/AboutPage";
-import { BrowserPage } from "./pages/BrowserPage";
 import { ClipboardCompanion } from "./components/ClipboardCompanion";
 import { ChatPage } from "./pages/ChatPage";
-import { GoalsPage } from "./pages/GoalsPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { SettingsPage } from "./pages/SettingsPage";
+
+// Secondary tabs load on demand so the first chat paint carries less JS.
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
+const BrowserPage = lazy(() =>
+  import("./pages/BrowserPage").then((m) => ({ default: m.BrowserPage })),
+);
+const GoalsPage = lazy(() => import("./pages/GoalsPage").then((m) => ({ default: m.GoalsPage })));
+const ProjectsPage = lazy(() =>
+  import("./pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })),
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
 
 function readRoute(): TabId {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -43,12 +58,14 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get("companion") === "1",
   );
   const [chatEmpty, setChatEmpty] = useState(true);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [focusPlan, setFocusPlan] = useState(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const presence = usePresence();
   const auth = useAuth();
   const subscription = useSubscription();
   const language = resolveLanguage(settings.language);
+  const ui = uiCopy(language);
   const call = useVoiceCall({ settings, mode });
 
   const refreshSessions = useCallback(async () => {
@@ -72,6 +89,10 @@ export default function App() {
   useEffect(() => {
     axoPresence.setTheme(settings.theme);
   }, [settings.theme]);
+
+  useEffect(() => {
+    applyMascotMotion(settings.mascotMotion);
+  }, [settings.mascotMotion]);
 
   useEffect(() => {
     axoPresence.reset();
@@ -124,6 +145,33 @@ export default function App() {
     window.addEventListener("axo-open-chat", onOpenChat);
     return () => window.removeEventListener("axo-open-chat", onOpenChat);
   }, [go]);
+
+  // The Android overlay menu delivers one of four actions through the native
+  // bridge; read it on launch and every time the app returns to the front.
+  useEffect(() => {
+    const take = () => {
+      void consumeOverlayAction().then((action) => {
+        if (!action) return;
+        if (action === "chat") go("chat");
+        else if (action === "goals") go("goals");
+        else if (action === "call") call.dial();
+        else if (action === "clipboard") {
+          setActionsOpen(false);
+          setCompanion(true);
+        }
+      });
+    };
+    take();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") take();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", take);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", take);
+    };
+  }, [go, call]);
 
   const patchSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((current) => ({ ...current, ...patch }));
@@ -225,9 +273,9 @@ export default function App() {
               aria-label={
                 mascotWorking && presence.label
                   ? `Axo status: ${presence.label}`
-                  : "About Axo by Exelyn Research"
+                  : ui.actionsLabel
               }
-              onClick={() => setAbout(true)}
+              onClick={() => setActionsOpen(true)}
             >
               <CompanionAvatar alive working={mascotWorking} />
               <span className="companion-name">
@@ -278,6 +326,7 @@ export default function App() {
           ) : null}
         </header>
 
+        <Suspense fallback={null}>
         {about ? (
           <div className="axo-scroll companion-content">
             <AboutPage onBack={() => setAbout(false)} />
@@ -295,6 +344,8 @@ export default function App() {
             onSessionChange={setSessionId}
             onSessionsChanged={() => void refreshSessions()}
             onEmptyChange={setChatEmpty}
+            onOpenActions={() => setActionsOpen(true)}
+            actionsLabel={ui.actionsLabel}
           />
         ) : (
           <div className="axo-scroll companion-content">
@@ -318,6 +369,7 @@ export default function App() {
             ) : null}
           </div>
         )}
+        </Suspense>
       </main>
 
       <CallOverlay
@@ -329,19 +381,24 @@ export default function App() {
 
       <BottomNav tab={about ? "settings" : tab} onSelect={go} />
 
+      {actionsOpen ? (
+        <ActionSheet
+          language={language}
+          onClose={() => setActionsOpen(false)}
+          onAction={(action) => {
+            setActionsOpen(false);
+            if (action === "clipboard") setCompanion(true);
+            else if (action === "call") call.dial();
+            else if (action === "new-chat") startNewChat();
+            else if (action === "goals") go("goals");
+            else if (action === "about") setAbout(true);
+          }}
+        />
+      ) : null}
+
       {companion ? (
-        <ClipboardCompanion onClose={() => setCompanion(false)} />
-      ) : (
-        <button
-          type="button"
-          className="axo-companion-trigger"
-          onClick={() => setCompanion(true)}
-          aria-label="Open clipboard quick actions"
-          title="Quick actions · summarise, reply, remember what you copy"
-        >
-          <ClipboardPaste size={16} strokeWidth={1.8} />
-        </button>
-      )}
+        <ClipboardCompanion onClose={() => setCompanion(false)} language={language} />
+      ) : null}
 
       <HistoryDrawer
         open={drawer}

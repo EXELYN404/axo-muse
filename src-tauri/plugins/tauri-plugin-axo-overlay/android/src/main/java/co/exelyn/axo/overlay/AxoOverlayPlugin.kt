@@ -51,6 +51,11 @@ class AxoOverlayPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun axoTakeAction(invoke: Invoke) {
+        invoke.resolve(AxoOverlayService.takeAction())
+    }
+
+    @Command
     fun axoState(invoke: Invoke) {
         val args = invoke.parseArgs(StateArgs::class.java)
         AxoOverlayService.setState(args.state)

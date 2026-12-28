@@ -159,6 +159,19 @@ export const axoPresence = {
   },
 };
 
+/** Read one queued Android overlay action (chat, call, goals, clipboard). */
+export async function consumeOverlayAction(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const invoke = window.__TAURI_INTERNALS__?.invoke;
+  if (!invoke) return null;
+  try {
+    const action = await invoke("plugin:axo-overlay|axoTakeAction");
+    return typeof action === "string" && action ? action : null;
+  } catch {
+    return null;
+  }
+}
+
 export const axoProgress = {
   report(label: string, mode?: ModeId) {
     commit({

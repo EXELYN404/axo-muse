@@ -36,10 +36,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": {
-      "../axo-voice-pipecat/server.py": "axo-voice-pipecat/server.py",
-      "../axo-voice-pipecat/requirements.txt": "axo-voice-pipecat/requirements.txt"
-    },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {

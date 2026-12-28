@@ -2,6 +2,8 @@ import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { MemoryFact } from "../../shared/types";
 import { api } from "../lib/api";
+import { uiCopy, type Language } from "../lib/locale";
+import { Select } from "./Select";
 
 const KINDS = ["fact", "preference", "person", "goal"] as const;
 
@@ -9,7 +11,8 @@ const KINDS = ["fact", "preference", "person", "goal"] as const;
  * The memory vault. Everything here lives in memory.db on this device; the
  * person can read, search, edit, add, and delete every fact Axo keeps.
  */
-export function MemoryVault() {
+export function MemoryVault({ language = "en" }: { language?: Language }) {
+  const ui = uiCopy(language);
   const [facts, setFacts] = useState<MemoryFact[]>([]);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -17,6 +20,13 @@ export function MemoryVault() {
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const kindLabel: Record<(typeof KINDS)[number], string> = {
+    fact: ui.kindFact,
+    preference: ui.kindPreference,
+    person: ui.kindPerson,
+    goal: ui.kindGoal,
+  };
 
   const load = useCallback(async (search: string) => {
     try {
@@ -80,15 +90,14 @@ export function MemoryVault() {
         <Search size={14} strokeWidth={1.9} />
         <input
           value={query}
-          placeholder="Search what Axo remembers"
+          placeholder={ui.memorySearch}
+          aria-label={ui.memorySearch}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
 
       {facts.length === 0 ? (
-        <p className="axo-settings-hint">
-          Nothing yet. Say “ingat: …” in a chat, or add a fact below.
-        </p>
+        <p className="axo-settings-hint">{ui.memoryEmpty}</p>
       ) : (
         <ul className="axo-memory-list">
           {facts.map((fact) => (
@@ -98,22 +107,23 @@ export function MemoryVault() {
                   <input
                     className="axo-memory-edit"
                     value={editing.body}
+                    aria-label={ui.memorySave}
                     onChange={(event) => setEditing({ id: fact.id, body: event.target.value })}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void save();
                       if (event.key === "Escape") setEditing(null);
                     }}
                   />
-                  <button type="button" className="axo-icon-btn" onClick={() => void save()} aria-label="Save memory">
+                  <button type="button" className="axo-icon-btn" onClick={() => void save()} aria-label={ui.memorySave}>
                     <Check />
                   </button>
-                  <button type="button" className="axo-icon-btn" onClick={() => setEditing(null)} aria-label="Cancel">
+                  <button type="button" className="axo-icon-btn" onClick={() => setEditing(null)} aria-label={ui.memoryCancel}>
                     <X size={14} strokeWidth={1.9} />
                   </button>
                 </>
               ) : (
                 <>
-                  <span className="axo-memory-kind">{fact.kind}</span>
+                  <span className="axo-memory-kind">{kindLabel[fact.kind as (typeof KINDS)[number]] ?? fact.kind}</span>
                   <span className="axo-memory-body">{fact.body}</span>
                   <button
                     type="button"
@@ -139,16 +149,17 @@ export function MemoryVault() {
       )}
 
       <div className="axo-memory-add">
-        <select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
-          {KINDS.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={kind}
+          options={KINDS.map((item) => ({ value: item, label: kindLabel[item] }))}
+          onChange={(value) => setKind(value as typeof kind)}
+          ariaLabel={ui.memoryAdd}
+          className="axo-memory-kind-select"
+        />
         <input
           value={draft}
-          placeholder="Add something Axo should remember"
+          placeholder={ui.memoryAddPlaceholder}
+          aria-label={ui.memoryAddPlaceholder}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") void add();
@@ -156,7 +167,7 @@ export function MemoryVault() {
         />
         <button type="button" className="axo-memory-add-btn" onClick={() => void add()} disabled={busy}>
           <Plus size={15} strokeWidth={2.2} />
-          Add
+          {ui.memoryAdd}
         </button>
       </div>
       {error ? <p className="axo-msg-error">{error}</p> : null}

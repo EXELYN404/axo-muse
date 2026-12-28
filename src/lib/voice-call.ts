@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
 import { AxoApiError, api } from "./api";
 import { createSession, newMessage, saveMessage } from "./history";
+import { resolveLanguage } from "./locale";
 import { startRingtone, stopRingtone } from "./ringtones";
 import { openUpgrade } from "./subscription";
 import type { Settings } from "./settings";
@@ -158,8 +159,6 @@ export type CallController = {
   ask: (text: string) => void;
 };
 
-const GREETING = "Halo, saya Axo. Ada yang bisa saya bantu?";
-
 export function useVoiceCall({ settings, mode }: { settings: Settings; mode: ModeId }): CallController {
   const [state, dispatch] = useReducer(reduceCall, idleCall);
   const [level, setLevel] = useState(0);
@@ -206,6 +205,11 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       const value = text.trim();
       if (!value) return;
       dispatch({ type: "caption", text: value });
+      // Barge-in: the person speaking cuts Axo off mid-sentence.
+      if (settings.bargeIn) {
+        window.speechSynthesis?.cancel();
+        setPulse(0);
+      }
       dispatch({ type: "activity", activity: "thinking" });
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -269,7 +273,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
         dispatch({ type: "activity", activity: "listening" });
       }
     },
-    [mode, settings.execution, settings.strategy],
+    [mode, settings.execution, settings.strategy, settings.bargeIn],
   );
 
   const dictate = useCallback(() => {
@@ -283,8 +287,13 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       dispatch({ type: "error", text: "Dikte suara tidak tersedia di perangkat ini. Gunakan Ketik." });
       return;
     }
+    if (settings.bargeIn && stateRef.current.activity === "speaking") {
+      window.speechSynthesis?.cancel();
+      setPulse(0);
+      dispatch({ type: "activity", activity: "listening" });
+    }
     const recognition = new Recognition();
-    recognition.lang = "id-ID";
+    recognition.lang = settings.language === "en" ? "en-US" : "id-ID";
     recognition.interimResults = false;
     recognition.continuous = false;
     recognition.onresult = (event) => {
@@ -309,7 +318,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       recognitionRef.current = null;
       setDictating(false);
     }
-  }, [ask]);
+  }, [ask, settings.bargeIn, settings.language]);
 
   // Dialling reaches the ringing stage after a short, believable pause.
   useEffect(() => {
@@ -331,17 +340,46 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
     return () => window.clearInterval(timer);
   }, [state.phase]);
 
-  // Axo answers an outgoing call with a greeting, then waits.
+  // Every call opens with a real line from the engine: it reads what Axo
+  // remembers and the call reason, and avoids openers it used recently. An
+  // incoming call opens after the person answers. If the model cannot write
+  // it, the call still connects and shows the failure honestly.
   useEffect(() => {
     if (state.phase !== "connected") {
       greetedRef.current = false;
       return;
     }
-    if (state.direction !== "outgoing" || greetedRef.current) return;
+    if (greetedRef.current) return;
     greetedRef.current = true;
-    const timer = window.setTimeout(() => speakRef.current(GREETING), 320);
-    return () => window.clearTimeout(timer);
-  }, [state.phase, state.direction]);
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      dispatch({ type: "activity", activity: "thinking" });
+      void api
+        .voiceOpening({
+          direction: state.direction,
+          reason: state.reason,
+          title: state.title,
+          language: resolveLanguage(settings.language),
+        })
+        .then((result) => {
+          if (cancelled) return;
+          speakRef.current(result.opening);
+        })
+        .catch((caught: unknown) => {
+          if (cancelled) return;
+          const detail = caught instanceof Error ? caught.message : "unknown error";
+          dispatch({
+            type: "error",
+            text: `Pembuka panggilan gagal dibuat oleh mesin Axo (${detail}). Bicara atau ketik untuk memulai.`,
+          });
+          dispatch({ type: "activity", activity: "listening" });
+        });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [state.phase, state.direction, state.reason, state.title, settings.language]);
 
   useEffect(() => {
     if (state.phase !== "ended") return;

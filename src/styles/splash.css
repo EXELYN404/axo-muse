@@ -13,8 +13,8 @@
     linear-gradient(180deg, #0c1319 0%, #08090b 55%, #050506 100%);
   opacity: 1;
   transition:
-    opacity 420ms ease,
-    transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    opacity 320ms ease,
+    transform 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .boot-splash.leaving {
@@ -90,7 +90,7 @@
   border-radius: inherit;
   background: linear-gradient(90deg, transparent, #7dd3fc, #38bdf8);
   transform-origin: left center;
-  animation: boot-fill 1100ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation: boot-fill 650ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
 }
 
 @keyframes boot-lift {

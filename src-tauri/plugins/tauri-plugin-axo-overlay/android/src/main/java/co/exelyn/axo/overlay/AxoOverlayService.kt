@@ -48,6 +48,21 @@ class AxoOverlayService : Service() {
         private var attention = false
         private var enabled = true
         private var theme = "light"
+        private var pendingAction: String? = null
+
+        /** MainActivity hands the intent's overlay action to the running web app. */
+        @Synchronized
+        fun deliverAction(action: String?) {
+            if (!action.isNullOrEmpty()) pendingAction = action
+        }
+
+        /** The web app drains the queued action once it is in the foreground. */
+        @Synchronized
+        fun takeAction(): String {
+            val action = pendingAction ?: ""
+            pendingAction = null
+            return action
+        }
 
         // The plush body (src/assets/companion/plush.png) with the CSS face on top,
         // drawn at bubble size so it stays crisp on every density.
@@ -66,6 +81,16 @@ class AxoOverlayService : Service() {
               border-color:rgba(255,255,255,.12);box-shadow:0 10px 26px rgba(0,0,0,.38);
               backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
             #pill[data-attention="true"]{box-shadow:0 0 0 2px rgba(56,189,248,.55),0 10px 26px rgba(0,0,0,.38)}
+            #wrap{display:inline-flex;flex-direction:column;align-items:flex-start;gap:6px;width:max-content}
+            #menu{display:none;flex-direction:column;width:184px;padding:4px;border-radius:18px;
+              background:rgba(20,20,24,.92);border:1px solid rgba(255,255,255,.12);
+              box-shadow:0 12px 30px rgba(0,0,0,.42);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+            #wrap[data-open="true"] #menu{display:flex}
+            #menu button{display:flex;align-items:center;gap:8px;width:100%;height:42px;padding:0 12px;
+              border:0;border-radius:14px;background:transparent;color:#f4f4f6;font:500 13px/1 system-ui,sans-serif;text-align:left}
+            #menu button:active{background:rgba(255,255,255,.1)}
+            #menu b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;
+              background:rgba(56,189,248,.18);color:#7dd3fc;font-size:12px}
             .disc{position:relative;flex:none;width:46px;height:46px;border-radius:50%;overflow:hidden;
               background:radial-gradient(circle at 50% 35%,#fff,#ececee);box-shadow:0 6px 16px rgba(0,0,0,.35);
               transform-origin:50% 88%;animation:breathe 5.2s ease-in-out infinite}
@@ -92,14 +117,27 @@ class AxoOverlayService : Service() {
               .face i{animation:none}
             }
             </style></head><body>
+            <div id="wrap" data-open="false">
             <div id="pill" data-state="idle"><div class="disc"><div class="body"></div>
             <div class="face"><i></i><i></i><b></b></div></div><div class="label" id="label"></div></div>
+            <div id="menu" role="menu">
+              <button type="button" data-action="chat"><b>C</b>Buka Chat</button>
+              <button type="button" data-action="call"><b>T</b>Telepon Axo</button>
+              <button type="button" data-action="goals"><b>G</b>Tugas &amp; Goals</button>
+              <button type="button" data-action="clipboard"><b>Q</b>Clipboard</button>
+            </div>
+            </div>
             <script>
             (function(){
-              var pill=document.getElementById('pill'),label=document.getElementById('label');
+              var wrap=document.getElementById('wrap'),pill=document.getElementById('pill'),label=document.getElementById('label');
               function measure(){
-                var r=pill.getBoundingClientRect();
+                var r=wrap.getBoundingClientRect();
                 try{AxoOverlay.resize(Math.ceil(r.width),Math.ceil(r.height));}catch(e){}
+              }
+              function closeMenu(){
+                if(wrap.dataset.open!=='true')return;
+                wrap.dataset.open='false';
+                requestAnimationFrame(measure);
               }
               window.__axoOverlayUpdate=function(s){
                 if(!s)return;
@@ -108,6 +146,22 @@ class AxoOverlayService : Service() {
                 label.textContent=s.label||'';
                 document.documentElement.dataset.theme=s.theme||'dark';
                 requestAnimationFrame(measure);
+              };
+              // A tap without a drag: the first opens the 4-row action list,
+              // the next picks a row or closes it. Kotlin passes local CSS px.
+              window.__axoOverlayTap=function(x,y){
+                if(wrap.dataset.open!=='true'){
+                  wrap.dataset.open='true';
+                  requestAnimationFrame(measure);
+                  return;
+                }
+                var hit=document.elementFromPoint(x,y);
+                var row=hit&&hit.closest?hit.closest('[data-action]'):null;
+                if(row){
+                  var action=row.getAttribute('data-action');
+                  try{AxoOverlay.action(action);}catch(e){}
+                }
+                closeMenu();
               };
               try{window.__axoOverlayUpdate(JSON.parse(AxoOverlay.getPresence()));}catch(_){}
               measure();setTimeout(measure,60);
@@ -322,7 +376,7 @@ class AxoOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (touchMoved) savePosition(params) else openChat()
+                    if (touchMoved) savePosition(params) else tapOverlay(event, params)
                     touchMoved = false
                     true
                 }
@@ -335,6 +389,17 @@ class AxoOverlayService : Service() {
 
                 else -> true
             }
+        }
+    }
+
+    /** Tap toggles the bubble menu; taps on a row are resolved inside the page. */
+    private fun tapOverlay(event: MotionEvent, params: WindowManager.LayoutParams) {
+        val view = webView ?: return
+        val density = resources.displayMetrics.density
+        val x = (event.rawX - params.x) / density
+        val y = (event.rawY - params.y) / density
+        onUiThread {
+            view.evaluateJavascript("window.__axoOverlayTap && window.__axoOverlayTap($x,$y)", null)
         }
     }
 
@@ -406,6 +471,11 @@ class AxoOverlayService : Service() {
         }
 
         @JavascriptInterface
+        fun action(name: String) {
+            onUiThread { openChat(name) }
+        }
+
+        @JavascriptInterface
         fun getPresence(): String = current()
     }
 
@@ -417,7 +487,7 @@ class AxoOverlayService : Service() {
             .apply()
     }
 
-    private fun openChat() {
+    private fun openChat(action: String = "chat") {
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -425,6 +495,7 @@ class AxoOverlayService : Service() {
                     Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
             )
             putExtra("axo_open_chat", true)
+            putExtra("axo_open_action", action)
         } ?: return
         startActivity(intent)
     }

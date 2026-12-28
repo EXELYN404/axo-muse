@@ -24,6 +24,7 @@ import type {
 import { AccountCard } from "../components/AccountCard";
 import { MemoryVault } from "../components/MemoryVault";
 import { PlanCard } from "../components/PlanCard";
+import { Select } from "../components/Select";
 import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
 import { authCopy, resolveLanguage, uiCopy } from "../lib/locale";
@@ -32,40 +33,18 @@ import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
 import { APP_VERSION } from "../lib/version";
 
-const EXECUTION: Array<{ id: ExecutionMode; label: string; hint: string }> = [
-  {
-    id: "manual",
-    label: "Manual",
-    hint: "Axo asks before any tool runs or any file is written.",
-  },
-  {
-    id: "normal",
-    label: "Normal",
-    hint: "Read-only tools run on their own; writes still need your approval.",
-  },
-  {
-    id: "auto",
-    label: "Otomatis",
-    hint: "Axo writes to the workspace without asking. Best for scratch projects.",
-  },
-];
-
-const STRATEGIES: Array<{ id: RoutingStrategy; label: string }> = [
-  { id: "balanced", label: "Balanced" },
-  { id: "smartest", label: "Smartest" },
-  { id: "fastest", label: "Fastest" },
-  { id: "reliable", label: "Reliable" },
-];
-
 const PLATFORMS = [
-  { id: "openrouter", label: "OpenRouter" },
-  { id: "groq", label: "Groq" },
-  { id: "cerebras", label: "Cerebras" },
-  { id: "gemini", label: "Google AI Studio" },
-  { id: "mistral", label: "Mistral" },
-  { id: "together", label: "Together" },
-  { id: "custom", label: "Custom OpenAI-compatible" },
+  { value: "openrouter", label: "OpenRouter" },
+  { value: "groq", label: "Groq" },
+  { value: "cerebras", label: "Cerebras" },
+  { value: "gemini", label: "Google AI Studio" },
+  { value: "mistral", label: "Mistral" },
+  { value: "together", label: "Together" },
+  { value: "custom", label: "Custom OpenAI-compatible" },
 ];
+
+const EXECUTION: ExecutionMode[] = ["manual", "normal", "auto"];
+const STRATEGIES: RoutingStrategy[] = ["balanced", "smartest", "fastest", "reliable"];
 
 export function SettingsPage({
   settings,
@@ -98,8 +77,23 @@ export function SettingsPage({
   const [secret, setSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [checkingVoice, setCheckingVoice] = useState(false);
   const language = resolveLanguage(settings.language);
   const ui = uiCopy(language);
+
+  const executionCopy: Record<ExecutionMode, { label: string; hint: string }> = {
+    manual: { label: ui.executionManual, hint: ui.executionManualHint },
+    normal: { label: ui.executionNormal, hint: ui.executionNormalHint },
+    auto: { label: ui.executionAuto, hint: ui.executionAutoHint },
+  };
+  const strategyCopy: Record<RoutingStrategy, string> = {
+    balanced: ui.balanced,
+    smartest: ui.smartest,
+    fastest: ui.fastest,
+    reliable: ui.reliable,
+  };
 
   const load = useCallback(async () => {
     try {
@@ -158,6 +152,30 @@ export function SettingsPage({
     }
   };
 
+  const checkVoice = async () => {
+    setCheckingVoice(true);
+    setVoiceError(null);
+    try {
+      const s = await api.voiceStatus(settings.pipecatUrl || undefined);
+      setVoiceNote(`Pipecat: ${s.mode} (${s.pipecat_online ? ui.pipecatOnline : ui.pipecatOffline})`);
+    } catch (caught) {
+      setVoiceNote(null);
+      setVoiceError((caught as Error).message);
+    } finally {
+      setCheckingVoice(false);
+    }
+  };
+
+  const testVoice = async () => {
+    setVoiceError(null);
+    try {
+      await api.voiceTts(ui.voiceTestLine, settings.voice);
+      setVoiceNote(ui.testVoice);
+    } catch (caught) {
+      setVoiceError((caught as Error).message);
+    }
+  };
+
   const quota = status?.usage;
   const used = quota?.tokens_used ?? 0;
   const budget = quota?.monthly_token_budget ?? 0;
@@ -167,8 +185,8 @@ export function SettingsPage({
     <section className="axo-page axo-settings">
       <div className="axo-page-head">
         <div>
-          <h1>Settings</h1>
-          <p>Shape how Axo runs on this device.</p>
+          <h1>{ui.settingsTitle}</h1>
+          <p>{ui.settingsSubtitle}</p>
         </div>
       </div>
 
@@ -194,9 +212,9 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">Appearance</p>
+        <p className="axo-kicker">{ui.appearance}</p>
         <div className="axo-card axo-settings-card">
-          <div className="axo-segmented" role="radiogroup" aria-label="Theme">
+          <div className="axo-segmented" role="radiogroup" aria-label={ui.appearance}>
             <button
               type="button"
               role="radio"
@@ -205,7 +223,7 @@ export function SettingsPage({
               onClick={() => onChange({ theme: "dark" })}
             >
               <Moon size={15} strokeWidth={1.6} />
-              Dark
+              {ui.dark}
             </button>
             <button
               type="button"
@@ -215,14 +233,14 @@ export function SettingsPage({
               onClick={() => onChange({ theme: "light" })}
             >
               <Sun size={15} strokeWidth={1.6} />
-              Light
+              {ui.light}
             </button>
           </div>
-          <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label="Language">
+          <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label={ui.language}>
             {([
-              { id: "auto", label: "Auto" },
-              { id: "id", label: "Indonesia" },
-              { id: "en", label: "English" },
+              { id: "auto", label: ui.auto },
+              { id: "id", label: ui.indonesian },
+              { id: "en", label: ui.english },
             ] as const).map((item) => (
               <button
                 key={item.id}
@@ -236,42 +254,53 @@ export function SettingsPage({
               </button>
             ))}
           </div>
+          <div className="axo-voice-switches axo-mascot-motion">
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.mascotMotion}
+                onChange={(event) => onChange({ mascotMotion: event.target.checked })}
+              />
+              <span>
+                <strong>{ui.mascotAnimation}</strong>
+                <small>{ui.mascotAnimationHint}</small>
+              </span>
+            </label>
+          </div>
         </div>
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">Memory</p>
-        <MemoryVault />
+        <p className="axo-kicker">{ui.memoryKicker}</p>
+        <MemoryVault language={language} />
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">Agent execution mode</p>
+        <p className="axo-kicker">{ui.executionKicker}</p>
         <div className="axo-card axo-settings-card">
-          <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label="Agent execution mode">
-            {EXECUTION.map((item) => (
+          <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label={ui.executionKicker}>
+            {EXECUTION.map((id) => (
               <button
-                key={item.id}
+                key={id}
                 type="button"
                 role="radio"
-                aria-checked={settings.execution === item.id}
-                data-active={settings.execution === item.id}
+                aria-checked={settings.execution === id}
+                data-active={settings.execution === id}
                 onClick={() => {
-                  onChange({ execution: item.id });
-                  void api.setExecution(item.id).catch(() => undefined);
+                  onChange({ execution: id });
+                  void api.setExecution(id).catch(() => undefined);
                 }}
               >
-                {item.label}
+                {executionCopy[id].label}
               </button>
             ))}
           </div>
-          <p className="axo-settings-hint">
-            {EXECUTION.find((item) => item.id === settings.execution)?.hint}
-          </p>
+          <p className="axo-settings-hint">{executionCopy[settings.execution].hint}</p>
         </div>
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">FreeLLMAPI engine &amp; quota</p>
+        <p className="axo-kicker">{ui.engineKicker}</p>
         <div className="axo-engine-choices">
           <button
             type="button"
@@ -282,11 +311,11 @@ export function SettingsPage({
             <span className="axo-engine-icon">
               <Layers size={16} strokeWidth={1.6} />
             </span>
-            <strong>Zero-Setup</strong>
-            <small>No API key. Axo routes across the built-in free pool in every mode.</small>
+            <strong>{ui.zeroSetup}</strong>
+            <small>{ui.zeroSetupHint}</small>
             {settings.engine === "zero-setup" ? (
               <span className="axo-engine-badge">
-                <BadgeCheck size={12} strokeWidth={2.2} /> Active
+                <BadgeCheck size={12} strokeWidth={2.2} /> {ui.active}
               </span>
             ) : null}
           </button>
@@ -299,11 +328,11 @@ export function SettingsPage({
             <span className="axo-engine-icon">
               <Zap size={16} strokeWidth={1.9} />
             </span>
-            <strong>Full Quota</strong>
-            <small>Add free-tier keys for billions of tokens a month and failover.</small>
+            <strong>{ui.fullQuota}</strong>
+            <small>{ui.fullQuotaHint}</small>
             {settings.engine === "full" ? (
               <span className="axo-engine-badge">
-                <BadgeCheck size={12} strokeWidth={2.2} /> Active
+                <BadgeCheck size={12} strokeWidth={2.2} /> {ui.active}
               </span>
             ) : null}
           </button>
@@ -313,7 +342,7 @@ export function SettingsPage({
           <div className="axo-quota-head">
             <span>
               <Gauge size={14} strokeWidth={1.9} />
-              Monthly token budget
+              {ui.monthlyBudget}
             </span>
             <strong>
               {budget > 0
@@ -325,23 +354,23 @@ export function SettingsPage({
             <span style={{ width: `${budget > 0 ? Math.max(percent, 1.5) : 0}%` }} />
           </div>
           <div className="axo-quota-meta">
-            <span>{status ? `${status.models} models` : "…"} </span>
-            <span>{status ? `${status.providers.length} providers` : "…"}</span>
-            <span>{status ? `${status.usage.requests} requests` : "…"}</span>
+            <span>{status ? `${status.models} ${ui.models}` : "…"} </span>
+            <span>{status ? `${status.providers.length} ${ui.providers}` : "…"}</span>
+            <span>{status ? `${status.usage.requests} ${ui.requests}` : "…"}</span>
           </div>
 
-          <div className="axo-strategy-row" role="radiogroup" aria-label="Routing strategy">
-            {STRATEGIES.map((item) => (
+          <div className="axo-strategy-row" role="radiogroup" aria-label={ui.strategy}>
+            {STRATEGIES.map((id) => (
               <button
-                key={item.id}
+                key={id}
                 type="button"
                 role="radio"
-                aria-checked={settings.strategy === item.id}
+                aria-checked={settings.strategy === id}
                 className="axo-filter-pill"
-                data-active={settings.strategy === item.id}
-                onClick={() => void chooseStrategy(item.id)}
+                data-active={settings.strategy === id}
+                onClick={() => void chooseStrategy(id)}
               >
-                {item.label}
+                {strategyCopy[id]}
               </button>
             ))}
           </div>
@@ -353,7 +382,7 @@ export function SettingsPage({
                 <div>
                   <strong>{provider.label}</strong>
                   <small>
-                    {provider.models} models ·{" "}
+                    {provider.models} {ui.models} ·{" "}
                     {provider.keyless ? "keyless" : `${provider.keys} keys`}
                   </small>
                 </div>
@@ -366,29 +395,25 @@ export function SettingsPage({
             <span className="axo-key-form-icon">
               <KeyRound size={15} strokeWidth={1.9} />
             </span>
-            <select
+            <Select
               value={platform}
-              aria-label="Provider"
-              onChange={(event) => setPlatform(event.target.value)}
-            >
-              {PLATFORMS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
+              options={PLATFORMS}
+              onChange={setPlatform}
+              ariaLabel={ui.provider}
+              className="axo-key-select"
+            />
             <input
               value={secret}
               type="password"
-              placeholder="Paste key"
-              aria-label="Provider key"
+              placeholder={ui.pasteKey}
+              aria-label={ui.pasteKey}
               autoComplete="off"
               onChange={(event) => setSecret(event.target.value)}
             />
             <button
               type="button"
               className="axo-send"
-              aria-label="Add key"
+              aria-label={ui.addKey}
               disabled={busy || !secret.trim()}
               onClick={() => void addKey()}
             >
@@ -418,9 +443,7 @@ export function SettingsPage({
               ))}
             </ul>
           ) : (
-            <p className="axo-settings-hint">
-              Keys are encrypted at rest by the Rust engine and never leave this device.
-            </p>
+            <p className="axo-settings-hint">{ui.keysEncrypted}</p>
           )}
 
           {error ? <p className="axo-settings-error">{error}</p> : null}
@@ -428,50 +451,61 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">AI Voice Call</p>
-        <div className="axo-card axo-settings-card">
-          <p className="axo-settings-hint">Pipecat Engine status</p>
-          <button
-            type="button"
-            className="axo-filter-pill"
-            onClick={async () => {
-              try {
-                const s = await api.voiceStatus(settings.pipecatUrl || undefined);
-                alert(`Pipecat: ${s.mode} (${s.pipecat_online ? "online" : "offline"})`);
-              } catch (e) {
-                alert((e as Error).message);
-              }
-            }}
-          >
-            Check status
-          </button>
-          <input
-            value={settings.pipecatUrl}
-            placeholder="Pipecat Server URL (optional)"
-            onChange={(e) => onChange({ pipecatUrl: e.target.value })}
-          />
-          <div className="axo-segmented" role="radiogroup" aria-label="Voice">
-            {(["gadis", "ardi", "ava"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={settings.voice === v}
-                data-active={settings.voice === v}
-                onClick={() => onChange({ voice: v })}
-              >
-                {v === "gadis" ? "Gadis" : v === "ardi" ? "Ardi" : "Ava"}
-              </button>
-            ))}
+        <p className="axo-kicker">{ui.voiceKicker}</p>
+        <div className="axo-card axo-settings-card axo-voice-block">
+          <div className="axo-voice-row">
+            <label className="axo-voice-label">{ui.voiceLabel}</label>
+            <div className="axo-segmented axo-voice-voices" role="radiogroup" aria-label={ui.voiceAria}>
+              {(["gadis", "ardi", "ava"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.voice === v}
+                  data-active={settings.voice === v}
+                  onClick={() => onChange({ voice: v })}
+                >
+                  {v === "gadis" ? "Gadis" : v === "ardi" ? "Ardi" : "Ava"}
+                </button>
+              ))}
+            </div>
           </div>
-          <button
-            type="button"
-            className="axo-send"
-            onClick={() => void api.voiceTts("Halo, ini tes suara Axo.", settings.voice).catch(() => undefined)}
-          >
-            {ui.testVoice}
-          </button>
-          <div className="axo-ringtones" role="radiogroup" aria-label="Nada dering">
+
+          <div className="axo-voice-url">
+            <input
+              className="axo-voice-input"
+              value={settings.pipecatUrl}
+              placeholder={ui.pipecatUrlPlaceholder}
+              aria-label={ui.pipecatStatus}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(event) => onChange({ pipecatUrl: event.target.value })}
+            />
+          </div>
+          <div className="axo-voice-actions">
+            <button
+              type="button"
+              className="axo-btn axo-btn-small axo-voice-check"
+              disabled={checkingVoice}
+              onClick={() => void checkVoice()}
+            >
+              {checkingVoice ? "…" : ui.checkStatus}
+            </button>
+            <button
+              type="button"
+              className="axo-btn axo-btn-primary axo-btn-small axo-voice-test"
+              onClick={() => void testVoice()}
+            >
+              {ui.testVoice}
+            </button>
+          </div>
+          {voiceNote ? <p className="axo-settings-hint axo-voice-note">{voiceNote}</p> : null}
+          {voiceError ? <p className="axo-settings-error">{voiceError}</p> : null}
+
+          <div className="axo-voice-ringtone-head">
+            <span className="axo-voice-label">{ui.ringtone}</span>
+          </div>
+          <div className="axo-ringtones" role="radiogroup" aria-label={ui.ringtoneAria}>
             {RINGTONES.map((tone) => (
               <div
                 key={tone.id}
@@ -481,7 +515,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   className="axo-ringtone-play"
-                  aria-label={`Dengarkan ${tone.name}`}
+                  aria-label={`${ui.listen} ${tone.name}`}
                   onClick={() => previewRingtone(tone.id)}
                 >
                   <Play size={12} />
@@ -523,16 +557,16 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">Updates</p>
+        <p className="axo-kicker">{ui.updatesKicker}</p>
         <UpdateCard tier={subscription?.tier ?? "free"} language={language} />
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">About</p>
+        <p className="axo-kicker">{ui.aboutKicker}</p>
         <button type="button" className="axo-card axo-settings-link" onClick={onOpenAbout}>
           <span>
-            <strong>Axo by Exelyn Research</strong>
-            <small>Version {APP_VERSION} · privacy, engine and licenses</small>
+            <strong>{ui.aboutLine}</strong>
+            <small>{ui.aboutSmall.replace("{v}", APP_VERSION)}</small>
           </span>
           <ChevronRight size={16} strokeWidth={1.9} />
         </button>
