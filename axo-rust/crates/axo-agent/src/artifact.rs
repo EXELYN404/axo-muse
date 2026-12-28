@@ -69,6 +69,52 @@ fn language_for(path: &str) -> String {
     .to_string()
 }
 
+/// The reply the engine should treat as files to write.
+///
+/// A small model sometimes ignores the `axo-file` instruction and answers in
+/// plain prose. When the person named a file in the request, the engine wraps
+/// the reply in that file instead of dropping the request.
+pub fn ensure_requested(text: &str, prompt: &str) -> Option<String> {
+    if !extract(text).is_empty() {
+        return None;
+    }
+    let name = requested_file(prompt)?;
+    let body: String = text
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim();
+            !trimmed.starts_with("axo-file path=") && !trimmed.starts_with("```")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let body = body.trim();
+    if body.is_empty() {
+        return None;
+    }
+    Some(format!("{text}\n\n```axo-file path={name}\n{body}\n```\n"))
+}
+
+/// The first `name.docx`-style filename in the request, when it is a format the
+/// engine can write.
+fn requested_file(prompt: &str) -> Option<String> {
+    let mut word = String::new();
+    for character in prompt.chars().chain(std::iter::once(' ')) {
+        if character.is_alphanumeric() || matches!(character, '-' | '_' | '.') {
+            word.push(character);
+            continue;
+        }
+        let lower = word.trim_end_matches('.').to_ascii_lowercase();
+        let named = lower
+            .rsplit_once('.')
+            .is_some_and(|(stem, ext)| !stem.is_empty() && matches!(ext, "docx" | "xlsx" | "pptx" | "pdf"));
+        if named {
+            return Some(word.trim_matches('.').to_string());
+        }
+        word.clear();
+    }
+    None
+}
+
 /// Replaces the `axo-file` info string so the reply renders as ordinary code
 /// while keeping the file content visible.
 pub fn sanitize(text: &str) -> String {
@@ -131,5 +177,57 @@ mod tests {
     fn preview_is_bounded() {
         let content = (0..40).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
         assert_eq!(preview(&content).lines().count(), 14);
+    }
+}
+
+#[cfg(test)]
+mod requested_tests {
+    use super::*;
+
+    #[test]
+    fn a_named_file_wraps_a_plain_reply() {
+        let reply = "# Brief\n\nPurpose and audience.";
+        let wrapped = ensure_requested(reply, "save it as axo-brief.docx please").unwrap();
+        assert!(wrapped.contains("axo-file path=axo-brief.docx"));
+        assert_eq!(extract(&wrapped).len(), 1);
+        assert_eq!(extract(&wrapped)[0].path, "axo-brief.docx");
+    }
+
+    #[test]
+    fn an_existing_block_is_left_alone() {
+        let reply = "```axo-file path=a.md\nhi\n```";
+        assert!(ensure_requested(reply, "write b.docx").is_none());
+    }
+
+    #[test]
+    fn no_named_file_means_no_extra_write() {
+        assert!(ensure_requested("plain answer", "tell me about docx files").is_none());
+        assert!(ensure_requested("plain answer", "explain .pdf format").is_none());
+    }
+
+    #[test]
+    fn an_echoed_instruction_is_not_copied_into_the_file() {
+        let reply = "```\naxo-file path=b.pdf\n```\n# Real body";
+        let wrapped = ensure_requested(reply, "save as b.pdf").unwrap();
+        let blocks = extract(&wrapped);
+        assert_eq!(blocks.len(), 1);
+        assert!(!blocks[0].content.contains("axo-file path="), "{}", blocks[0].content);
+        assert!(blocks[0].content.contains("# Real body"));
+    }
+
+    #[test]
+    fn a_sentence_final_filename_still_counts() {
+        assert_eq!(
+            requested_file("Save it as axo-brief.docx.").as_deref(),
+            Some("axo-brief.docx")
+        );
+    }
+
+    #[test]
+    fn every_supported_format_is_detected() {
+        for name in ["a.docx", "b.xlsx", "c.pptx", "d.pdf"] {
+            let prompt = format!("make {name} now");
+            assert_eq!(requested_file(&prompt).as_deref(), Some(name));
+        }
     }
 }

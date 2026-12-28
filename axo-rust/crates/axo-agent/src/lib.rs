@@ -82,6 +82,9 @@ pub struct ApprovalPayload {
     pub title: String,
     pub summary: String,
     pub files: Vec<ApprovalFile>,
+    /// Always `pending` when emitted: the client renders its decision buttons
+    /// from this field, so leaving it out hides the approval action entirely.
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -312,6 +315,14 @@ impl Engine {
             request.mode.clone()
         };
 
+        let request_text = request
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map(|message| message.content.clone())
+            .unwrap_or_default();
+
         let system = prompts::with_skills(&mode, skill_context.as_deref());
         let mut messages = vec![ChatMessage {
             role: "system".to_string(),
@@ -436,7 +447,9 @@ impl Engine {
                         )),
                         ms: Some(elapsed.max(0) as u64),
                     });
-                    self.publish_writes(&produced, &execution, workspace, emit);
+                    let writes =
+                        artifact::ensure_requested(&produced, &request_text).unwrap_or(produced);
+                    self.publish_writes(&writes, &execution, workspace, emit);
                     emit(ChatEvent::Done {
                         input_tokens: stats.input_tokens,
                         output_tokens: stats.output_tokens,
@@ -700,6 +713,7 @@ impl Engine {
                 },
                 summary,
                 files,
+                status: "pending".to_string(),
             },
         });
     }
