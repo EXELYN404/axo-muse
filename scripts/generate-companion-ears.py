@@ -29,12 +29,12 @@ MARKER = "axo-ears"
 
 # The body is scaled about the face so the ears get room above the crown while
 # the CSS face (left 18px, top 14px in the 68px box) keeps lining up.
-BODY_SCALE = 0.93
+BODY_SCALE = 0.97
 BODY_PIVOT = (102.0, 100.0)
 
 # Ear geometry in the 204px frame: a rounded triangle per side, leaning out.
-EAR_OUTER = (50.0, 50.0)
-EAR_TIP = (70.0, 5.0)
+EAR_OUTER = (56.0, 48.0)
+EAR_TIP = (74.0, 6.0)
 EAR_INNER = (104.0, 42.0)
 # Clean fur, above the CSS face, used as the ear's fabric.
 FUR_PATCH = (62, 18, 142, 60)
