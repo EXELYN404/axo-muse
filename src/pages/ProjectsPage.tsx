@@ -88,6 +88,8 @@ function FilePreview({
   onRun?: () => void;
   runLabel?: string;
 }) {
+  const extension = path.split(".").pop()?.toLowerCase() ?? "";
+  const isMarkdown = extension === "md" || extension === "markdown";
   return (
     <div className="axo-preview">
       <div className="axo-preview-head">
@@ -99,19 +101,45 @@ function FilePreview({
               {runLabel ?? "Run"}
             </button>
           ) : null}
-          <a className="axo-btn axo-btn-small axo-btn-ghost" href={api.downloadFileUrl(path)} download>
-            Download
-          </a>
+          {isMarkdown ? (
+            <>
+              <a
+                className="axo-btn axo-btn-small"
+                href={api.exportFileUrl(path, "docx")}
+                download
+                aria-label={`Download ${path} as DOCX`}
+              >
+                DOCX
+              </a>
+              <a
+                className="axo-btn axo-btn-small axo-btn-ghost"
+                href={api.exportFileUrl(path, "pdf")}
+                download
+                aria-label={`Download ${path} as PDF`}
+              >
+                PDF
+              </a>
+            </>
+          ) : (
+            <a className="axo-btn axo-btn-small axo-btn-ghost" href={api.downloadFileUrl(path)} download>
+              Download
+            </a>
+          )}
         </div>
       </div>
-      {path.endsWith(".html") ? (
-        <iframe className="axo-preview-frame" title={path} sandbox="" srcDoc={content} />
-      ) : path.endsWith(".md") ? (
-        <div className="axo-preview-body">
+      {extension === "html" || extension === "htm" ? (
+        <iframe
+          className="axo-preview-frame"
+          title={path}
+          sandbox="allow-same-origin"
+          srcDoc={content}
+        />
+      ) : isMarkdown ? (
+        <div className="axo-preview-document">
           <Markdown>{content}</Markdown>
         </div>
-      ) : [".docx", ".xlsx", ".pptx", ".pdf", ".csv"].some((ext) => path.endsWith(ext)) ? (
-        <div className="axo-preview-body">
+      ) : ["docx", "xlsx", "pptx", "pdf", "csv"].includes(extension) ? (
+        <div className="axo-preview-body axo-preview-binary">
           <BinaryPreview path={path} />
         </div>
       ) : (

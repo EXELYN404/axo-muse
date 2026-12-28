@@ -102,6 +102,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/files", get(workspace::file_text))
         .route("/api/files/manifest", get(workspace::file_manifest))
         .route("/api/files/download", get(workspace::file_download))
+        .route("/api/files/export", get(workspace::file_export))
         .route("/api/files/zip", get(workspace::file_zip))
         .route("/api/run/runtime", get(run::runtime))
         .route("/api/run/prepare", post(run::prepare))

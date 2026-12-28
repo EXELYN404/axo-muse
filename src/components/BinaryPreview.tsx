@@ -45,7 +45,14 @@ function DocxPreview({ url }: { url: string }) {
     let cancelled = false;
     // docx-preview is heavy and only needed when a Word file is opened.
     void import("docx-preview")
-      .then(({ renderAsync }) => renderAsync(buffer, container))
+      .then(({ renderAsync }) =>
+        renderAsync(buffer, container, undefined, {
+          inWrapper: false,
+          ignoreWidth: true,
+          ignoreHeight: true,
+          breakPages: true,
+        }),
+      )
       .catch(() => {
         if (!cancelled) container.textContent = "Could not render this document.";
       });
@@ -56,6 +63,58 @@ function DocxPreview({ url }: { url: string }) {
   if (error) return <div className="axo-binary-error">{error}</div>;
   if (!buffer) return <div className="axo-binary-loading">Loading document…</div>;
   return <div ref={containerRef} className="axo-binary-preview axo-docx-preview" />;
+}
+
+function PdfPreview({ url }: { url: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { buffer, error } = useArrayBuffer(url);
+  useEffect(() => {
+    if (!buffer || !containerRef.current) return;
+    const container = containerRef.current;
+    container.innerHTML = "";
+    let cancelled = false;
+    // pdf.js draws each page to a canvas so the preview works on mobile
+    // WebViews that cannot show a PDF inside an iframe.
+    void Promise.all([
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.js?url"),
+    ])
+      .then(async ([pdfjs, worker]) => {
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        const document = await pdfjs.getDocument({ data: buffer.slice(0) }).promise;
+        if (cancelled) return;
+        const total = document.numPages;
+        const limit = Math.min(total, 12);
+        for (let number = 1; number <= limit; number += 1) {
+          if (cancelled) break;
+          const page = await document.getPage(number);
+          const viewport = page.getViewport({ scale: 1.7 });
+          const canvas = window.document.createElement("canvas");
+          canvas.className = "axo-pdf-page";
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          const context = canvas.getContext("2d");
+          if (!context) continue;
+          await page.render({ canvasContext: context, viewport }).promise;
+          if (!cancelled) container.appendChild(canvas);
+        }
+        if (!cancelled && total > limit) {
+          const note = window.document.createElement("div");
+          note.className = "axo-pdf-more";
+          note.textContent = `Showing ${limit} of ${total} pages. Download the file for all pages.`;
+          container.appendChild(note);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) container.textContent = "Could not render this PDF.";
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [buffer]);
+  if (error) return <div className="axo-binary-error">{error}</div>;
+  if (!buffer) return <div className="axo-binary-loading">Loading PDF…</div>;
+  return <div ref={containerRef} className="axo-binary-preview axo-pdf-preview" />;
 }
 
 function XlsxPreview({ url }: { url: string }) {
@@ -165,15 +224,7 @@ function PptxPreview({ url }: { url: string }) {
 export function BinaryPreview({ path, url }: Props) {
   const resolvedUrl = url || api.fileUrl(path);
   const ext = path.split(".").pop()?.toLowerCase();
-  if (ext === "pdf") {
-    return (
-      <iframe
-        className="axo-preview-frame"
-        title={path}
-        src={resolvedUrl}
-      />
-    );
-  }
+  if (ext === "pdf") return <PdfPreview url={resolvedUrl} />;
   if (ext === "docx") return <DocxPreview url={resolvedUrl} />;
   if (ext === "xlsx" || ext === "csv") return <XlsxPreview url={resolvedUrl} />;
   if (ext === "pptx") return <PptxPreview url={resolvedUrl} />;

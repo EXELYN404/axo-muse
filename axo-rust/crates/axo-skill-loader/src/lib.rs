@@ -191,32 +191,54 @@ impl Registry {
                 entries: Vec::new(),
             });
         }
-        let expression = terms
+        let conn = self.conn.lock().unwrap();
+        let capped = limit.clamp(1, 50);
+        let run = |expression: &str| -> Result<Vec<SkillEntry>> {
+            let mut statement = conn.prepare(
+                "SELECT s.id, s.name, s.source, s.category, s.summary, s.url, s.install
+                 FROM (SELECT rowid AS rid, rank FROM skills_fts
+                        WHERE skills_fts MATCH ?1 ORDER BY rank LIMIT ?2) f
+                 JOIN skills s ON s.id = f.rid
+                 ORDER BY f.rank",
+            )?;
+            let entries = statement
+                .query_map(params![expression, capped], |row| {
+                    Ok(SkillEntry {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        source: row.get(2)?,
+                        category: row.get(3)?,
+                        summary: row.get(4)?,
+                        url: row.get(5)?,
+                        install: row.get(6)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(entries)
+        };
+        let and_expression = terms
             .iter()
             .map(|term| format!("\"{}\"*", term.replace('"', "")))
             .collect::<Vec<_>>()
             .join(" AND ");
-        let conn = self.conn.lock().unwrap();
-        let mut statement = conn.prepare(
-            "SELECT s.id, s.name, s.source, s.category, s.summary, s.url, s.install
-             FROM (SELECT rowid AS rid, rank FROM skills_fts
-                    WHERE skills_fts MATCH ?1 ORDER BY rank LIMIT ?2) f
-             JOIN skills s ON s.id = f.rid
-             ORDER BY f.rank",
-        )?;
-        let entries = statement
-            .query_map(params![expression, limit.clamp(1, 50)], |row| {
-                Ok(SkillEntry {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    source: row.get(2)?,
-                    category: row.get(3)?,
-                    summary: row.get(4)?,
-                    url: row.get(5)?,
-                    install: row.get(6)?,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut entries = run(&and_expression)?;
+        if entries.is_empty() {
+            // A long natural request almost never contains every word in one
+            // skill entry. Fall back to matching any meaningful term so the
+            // model still receives relevant skills for the turn.
+            let meaningful: Vec<&String> = terms
+                .iter()
+                .filter(|term| !is_stopword(term))
+                .collect();
+            if !meaningful.is_empty() {
+                let or_expression = meaningful
+                    .iter()
+                    .map(|term| format!("\"{}\"*", term.replace('"', "")))
+                    .collect::<Vec<_>>()
+                    .join(" OR ");
+                entries = run(&or_expression)?;
+            }
+        }
         Ok(SearchResult {
             total,
             took_ms: started.elapsed().as_secs_f64() * 1000.0,
@@ -250,8 +272,23 @@ pub fn tokens(query: &str) -> Vec<String> {
         .split(|character: char| !character.is_alphanumeric())
         .filter(|word| word.chars().count() >= 2)
         .map(|word| word.to_lowercase())
-        .take(8)
+        .take(24)
         .collect()
+}
+
+fn is_stopword(word: &str) -> bool {
+    matches!(
+        word,
+        "yang" | "dan" | "di" | "ke" | "dari" | "untuk" | "dengan" | "pada"
+            | "dalam" | "ini" | "itu" | "atau" | "juga" | "akan" | "saya" | "kami"
+            | "kita" | "kamu" | "anda" | "buat" | "bikin" | "tolong" | "mohon"
+            | "sebagai" | "supaya" | "agar" | "bisa" | "dapat" | "ada" | "adalah"
+            | "sudah" | "belum" | "lebih" | "para" | "sebuah" | "secara" | "tentang"
+            | "the" | "and" | "for" | "with" | "that" | "this" | "from" | "into"
+            | "your" | "you" | "are" | "was" | "were" | "have" | "has" | "how"
+            | "what" | "when" | "where" | "which" | "please" | "make" | "create"
+            | "use" | "using" | "about" | "can" | "will" | "our" | "their" | "its"
+    )
 }
 
 #[cfg(test)]
@@ -296,6 +333,33 @@ mod tests {
     fn strips_punctuation_from_the_query() {
         assert_eq!(tokens("How do I fill a PDF? (forms)"), vec!["how", "do", "fill", "pdf", "forms"]);
         assert!(tokens("!! ?? ..").is_empty());
+    }
+
+    #[test]
+    fn long_requests_still_retrieve_a_relevant_skill() {
+        let registry = Registry::open_in_memory().unwrap();
+        registry.upsert(
+            "docx",
+            "anthropics/skills",
+            "document-skills",
+            "Create and edit Word documents with tracked changes.",
+            "",
+        );
+        registry.upsert(
+            "pdf",
+            "anthropics/skills",
+            "document-skills",
+            "Process PDF files and extract text.",
+            "",
+        );
+        let block = registry
+            .context_for(
+                "Kita mulai proyek jangka panjang NusantaraCare. Buat proposal teknis untuk investor dan simpan sebagai docs/proposal.docx.",
+                5,
+            )
+            .expect("skills for a natural request");
+        assert!(block.contains("docx"), "{block}");
+        assert!(registry.context_for("yang dan di ke dari", 5).is_none());
     }
 
     #[test]

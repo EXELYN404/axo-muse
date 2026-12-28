@@ -323,7 +323,7 @@ impl Engine {
             .map(|message| message.content.clone())
             .unwrap_or_default();
 
-        let system = prompts::with_skills(&mode, skill_context.as_deref());
+        let system = prompts::with_context(&mode, skill_context.as_deref());
         let mut messages = vec![ChatMessage {
             role: "system".to_string(),
             content: system,
@@ -629,6 +629,13 @@ impl Engine {
                     continue;
                 }
                 let absolute = workspace.safe_path(&block.path).ok();
+                let extension = block
+                    .path
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let client_document = matches!(extension.as_str(), "md" | "markdown" | "pdf");
                 let (frame, client_render) = if axo_verifier::is_office(&absolute.clone().unwrap_or_default()) {
                     if axo_verifier::has_soffice() {
                         let pdf_path = absolute.as_ref().and_then(|path| {
@@ -647,6 +654,8 @@ impl Engine {
                     } else {
                         (None, true)
                     }
+                } else if client_document {
+                    (None, true)
                 } else {
                     let frame = absolute.as_ref().and_then(|path| {
                         axo_verifier::screenshot_data_url(

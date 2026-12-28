@@ -153,6 +153,8 @@ export const api = {
     engineUrl(`/api/files/manifest?path=${encodeURIComponent(path)}`),
   downloadFileUrl: (path: string) =>
     engineUrl(`/api/files/download?path=${encodeURIComponent(path)}`),
+  exportFileUrl: (path: string, format: "docx" | "pdf") =>
+    engineUrl(`/api/files/export?path=${encodeURIComponent(path)}&format=${format}`),
   zipUrl: (name: string) =>
     engineUrl(`/api/files/zip?project=${encodeURIComponent(name)}`),
   browserStatus: () => request<BrowserEngineStatus>("/api/browser/status"),

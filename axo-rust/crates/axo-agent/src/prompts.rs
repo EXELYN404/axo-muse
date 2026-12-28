@@ -37,13 +37,13 @@ asks for depth.",
     format!("{BASE}\n\n{specific}")
 }
 
-pub fn with_skills(mode: &str, skills: Option<&str>) -> String {
+pub fn with_context(mode: &str, context: Option<&str>) -> String {
     let mut prompt = for_mode(mode);
-    if let Some(context) = skills {
+    if let Some(context) = context {
         if !context.trim().is_empty() {
             prompt.push_str(
-                "\n\nThe following skills were retrieved for this request. Use them when they are \
-relevant; ignore them when they are not.\n\n",
+                "\n\nThe following context was retrieved for this request. Use it when it is \
+relevant; ignore it when it is not.\n\n",
             );
             prompt.push_str(context.trim());
         }
@@ -66,8 +66,8 @@ mod tests {
     }
 
     #[test]
-    fn skills_are_appended_without_duplicating_the_base() {
-        let prompt = with_skills("chat", Some("- pdf: process PDFs"));
+    fn context_is_appended_without_duplicating_the_base() {
+        let prompt = with_context("chat", Some("Retrieved skills:\n- pdf: process PDFs"));
         assert_eq!(prompt.matches("You are Axo").count(), 1);
         assert!(prompt.contains("pdf: process PDFs"));
     }

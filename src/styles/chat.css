@@ -391,7 +391,8 @@
   border-bottom: 1px solid var(--line-soft);
   line-height: 1.5;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .axo-prose th {
@@ -702,6 +703,8 @@
   aspect-ratio: 16 / 10;
   background: var(--surface-2);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
 }
@@ -724,9 +727,134 @@
   display: block;
 }
 
+/* A tall page fits its width better than a wide crop. */
+.axo-artifact-frame[data-pdf="true"] {
+  aspect-ratio: 4 / 5;
+}
+
+/* Slides need room for the Prev / Next bar under the canvas. */
+.axo-artifact-frame[data-pptx="true"] {
+  aspect-ratio: 4 / 3;
+}
+
+.axo-artifact-frame[data-pptx="true"]::after {
+  display: none;
+}
+
+.axo-artifact-frame .axo-pdf-preview {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: auto;
+  border-radius: 0;
+  align-self: stretch;
+  justify-self: stretch;
+  padding: 12px;
+  background: var(--surface-2);
+}
+
 .axo-artifact-pending {
   color: var(--muted);
   font-size: 12px;
+}
+
+.axo-artifact-doc {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 16px 18px 22px;
+  background: #ffffff;
+  color: #1f2937;
+  text-align: left;
+  -webkit-overflow-scrolling: touch;
+}
+
+.axo-artifact-doc .axo-prose {
+  color: #1f2937;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.axo-artifact-doc .axo-prose h1 {
+  font-size: 16px;
+  line-height: 1.3;
+  margin-top: 0;
+}
+
+.axo-artifact-doc .axo-prose h2 {
+  font-size: 14px;
+}
+
+.axo-artifact-doc .axo-prose h3 {
+  font-size: 13px;
+}
+
+.axo-artifact-doc .axo-prose p {
+  margin-bottom: 8px;
+}
+
+.axo-artifact-doc .axo-prose li {
+  margin: 2px 0;
+}
+
+.axo-artifact-doc .axo-prose table {
+  min-width: 360px;
+}
+
+.axo-artifact-doc .axo-prose th,
+.axo-artifact-doc .axo-prose td {
+  border-bottom-color: #e2e8f0;
+  color: #1f2937;
+}
+
+.axo-artifact-doc .axo-prose th {
+  background: #f1f5f9;
+}
+
+.axo-artifact-doc .axo-prose a {
+  color: #2563eb;
+}
+
+.axo-artifact-doc .axo-prose blockquote {
+  color: #475569;
+  border-left-color: #cbd5e1;
+}
+
+.axo-artifact-doc .axo-prose :not(pre) > code {
+  background: rgb(15 23 42 / 7%);
+  color: #0f172a !important;
+}
+
+.axo-artifact-frame .axo-binary-preview {
+  align-self: stretch;
+  justify-self: stretch;
+  width: 100%;
+  max-width: 100%;
+}
+
+.axo-artifact-frame .axo-docx-preview,
+.axo-artifact-frame .axo-xlsx-preview {
+  height: 100%;
+  max-height: none;
+  overflow: auto;
+  border-radius: 0;
+  align-self: stretch;
+  justify-self: stretch;
+}
+
+.axo-artifact-frame .axo-pptx-preview {
+  padding: 10px 12px 8px;
+  justify-content: center;
+  align-self: stretch;
+  justify-self: stretch;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.axo-artifact-ext {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
 }
 
 .axo-artifact-meta {

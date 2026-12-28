@@ -93,6 +93,85 @@ pub async fn file_download(
 }
 
 #[derive(Debug, Deserialize)]
+pub struct ExportQuery {
+    pub path: String,
+    #[serde(default)]
+    pub format: Option<String>,
+}
+
+/// Downloads a markdown document as a real document (`.docx` or `.pdf`) instead
+/// of raw markdown source.
+pub async fn file_export(
+    State(state): State<AppState>,
+    Query(query): Query<ExportQuery>,
+) -> Result<Response, ApiError> {
+    let ext = query
+        .path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "md" | "markdown" | "txt") {
+        return Err(ApiError::bad_request(
+            "only markdown and text documents can be exported",
+        ));
+    }
+    let content = state
+        .workspace
+        .read_text(&query.path)
+        .map_err(|error| ApiError::not_found(format!("{error:#}")))?;
+    let format = query
+        .format
+        .unwrap_or_else(|| "docx".to_string())
+        .trim()
+        .to_ascii_lowercase();
+    let (content_type, extension) = match format.as_str() {
+        "docx" => (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "docx",
+        ),
+        "pdf" => ("application/pdf", "pdf"),
+        _ => return Err(ApiError::bad_request("format must be docx or pdf")),
+    };
+    let bytes = axo_agent::office::generate(&format!("export.{extension}"), &content)
+        .ok_or_else(|| ApiError::bad_request("could not build the document"))?;
+    let stem = query
+        .path
+        .rsplit('/')
+        .next()
+        .unwrap_or("document")
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("document");
+    let file_name = format!("{stem}.{extension}");
+    let ascii_name: String = stem
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' { ch } else { '_' })
+        .collect();
+    let ascii_name = if ascii_name.is_empty() {
+        "document".to_string()
+    } else {
+        ascii_name
+    };
+    let encoded_name = percent_encoding::utf8_percent_encode(&file_name, percent_encoding::NON_ALPHANUMERIC);
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!(
+                    "attachment; filename=\"{ascii_name}.{extension}\"; filename*=UTF-8''{encoded_name}"
+                ),
+            ),
+        ],
+        Body::from(bytes),
+    )
+        .into_response())
+}
+
+#[derive(Debug, Deserialize)]
 pub struct ZipQuery {
     pub project: String,
 }
@@ -204,6 +283,18 @@ fn preview_info(state: &AppState, path: &str) -> (Option<String>, Option<bool>, 
             (None, Some(true), url)
         }
     } else {
+        let extension = absolute
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if matches!(extension.as_str(), "md" | "markdown" | "pdf") {
+            let url = Some(format!(
+                "/api/files/manifest?path={}",
+                percent_encoding::utf8_percent_encode(path, percent_encoding::NON_ALPHANUMERIC)
+            ));
+            return (None, Some(true), url);
+        }
         let frame = axo_verifier::screenshot_data_url(
             &absolute,
             state.screenshot_width(),
