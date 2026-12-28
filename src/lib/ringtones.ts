@@ -61,10 +61,14 @@ export const RINGTONES: Ringtone[] = [
   },
 ];
 
-export const DEFAULT_RINGTONE = RINGTONES[0].id;
+export const DEFAULT_RINGTONE = "solarium";
 
 export function ringtoneById(id: string | undefined): Ringtone {
-  return RINGTONES.find((tone) => tone.id === id) ?? RINGTONES[0];
+  return (
+    RINGTONES.find((tone) => tone.id === id) ??
+    RINGTONES.find((tone) => tone.id === DEFAULT_RINGTONE) ??
+    RINGTONES[0]
+  );
 }
 
 export function ringtoneChoice(): string {

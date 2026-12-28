@@ -25,7 +25,7 @@ export const defaultSettings: Settings = {
   historyOpenHint: true,
   pipecatUrl: "",
   voice: "gadis",
-  ringtone: "marimba",
+  ringtone: "solarium",
   autoIncoming: true,
   bargeIn: true,
 };
@@ -52,7 +52,7 @@ export function readSettings(): Settings {
           : "balanced",
       voice:
         parsed.voice === "ardi" || parsed.voice === "ava" ? parsed.voice : "gadis",
-      ringtone: typeof parsed.ringtone === "string" ? parsed.ringtone : "marimba",
+      ringtone: typeof parsed.ringtone === "string" ? parsed.ringtone : "solarium",
       pipecatUrl: typeof parsed.pipecatUrl === "string" ? parsed.pipecatUrl : "",
       autoIncoming: parsed.autoIncoming !== false,
       bargeIn: parsed.bargeIn !== false,

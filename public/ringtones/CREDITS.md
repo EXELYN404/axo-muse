@@ -21,5 +21,6 @@ Apache License, Version 2.0 — see `LICENSE-APACHE-2.0.txt` in this folder.
 - Source: https://github.com/aosp-mirror/platform_frameworks_base/tree/master/data/sounds/ringtones
 - Copyright (C) 2008 The Android Open Source Project
 - Unmodified copies, redistributed under the same licence.
+- Solarium is Axo's default ringtone.
 
 When an AOSP tone is selected, Axo credits it in the picker next to the name.

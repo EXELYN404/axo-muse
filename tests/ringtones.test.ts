@@ -17,9 +17,11 @@ describe("ringtones", () => {
     expect(ids).toContain(DEFAULT_RINGTONE);
   });
 
-  it("falls back to the first tone for an unknown id", () => {
-    expect(ringtoneById("nope").id).toBe(RINGTONES[0].id);
-    expect(ringtoneById(undefined).id).toBe(RINGTONES[0].id);
+  it("defaults to Solarium and falls back to it for an unknown id", () => {
+    expect(DEFAULT_RINGTONE).toBe("solarium");
+    expect(ringtoneById("nope").id).toBe(DEFAULT_RINGTONE);
+    expect(ringtoneById(undefined).id).toBe(DEFAULT_RINGTONE);
     expect(ringtoneById("solarium").name).toBe("Solarium");
+    expect(ringtoneById("marimba").name).toBe("Marimba");
   });
 });
