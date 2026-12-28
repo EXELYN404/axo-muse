@@ -32,6 +32,8 @@ axo-skill-loader = { path = "../axo-skill-loader" }
 axo-verifier = { path = "../axo-verifier" }
 axo-voice = { path = "../axo-voice" }
 axo-workspace = { path = "../axo-workspace" }
+axo-billing = { path = "../axo-billing" }
+axo-updater = { path = "../axo-updater" }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

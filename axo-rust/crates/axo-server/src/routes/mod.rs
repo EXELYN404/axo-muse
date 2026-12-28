@@ -3,6 +3,8 @@
 pub mod agent;
 pub mod browser;
 pub mod chat;
+pub mod subscription;
+pub mod updater;
 pub mod voice;
 pub mod workspace;
 
@@ -75,6 +77,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/approvals/{id}", post(workspace::approve))
         .route("/api/verifier/screenshot", post(workspace::screenshot))
         .route("/api/voice/status", get(voice::status))
+        .route("/api/voice/session", post(voice::session))
         .route("/api/voice/tts", post(voice::tts))
         .route("/api/voice/trigger-incoming", post(voice::trigger_incoming))
         .route("/api/browser/open", post(browser::open))
@@ -82,6 +85,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/frame", get(browser::frame))
         .route("/api/browser/text", get(browser::text))
         .route("/api/browser/close", post(browser::close))
+        .route("/api/subscription/status", get(subscription::status))
+        .route(
+            "/api/subscription/verify-trakteer",
+            post(subscription::verify),
+        )
+        .route("/api/updater/check", get(updater::check))
+        .route("/api/updater/apply", post(updater::apply))
+        .route("/api/updater/staged", get(updater::staged))
         .route("/v1/chat", post(chat::chat))
         .route("/v1/chat/completions", post(chat::chat_completions))
         .route("/v1/models", get(agent::v1_models))

@@ -1,9 +1,13 @@
 //! Voice call bridge endpoints: Pipecat status, native fallback TTS, incoming triggers.
 
 use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
+
+use axo_billing::VoiceGate;
 
 use super::ApiError;
 use crate::AppState;
@@ -25,6 +29,30 @@ pub async fn status(
     };
     let status = axo_voice::status(url).await;
     Ok(Json(serde_json::to_value(status).unwrap_or_default()))
+}
+
+/// Gate every call on the plan quota. Free gets three calls a day; Pro never
+/// hits the cap. The UI turns a 402 into the upgrade prompt.
+pub async fn session(State(state): State<AppState>) -> Result<Response, ApiError> {
+    match state.billing.begin_voice_call()? {
+        VoiceGate::Allowed { tier, remaining } => Ok(Json(json!({
+            "ok": true,
+            "tier": tier,
+            "remaining": remaining,
+        }))
+        .into_response()),
+        VoiceGate::Exhausted { limit, used } => Ok((
+            StatusCode::PAYMENT_REQUIRED,
+            Json(json!({
+                "error": format!("Free plan includes {limit} voice calls a day"),
+                "tier": "free",
+                "limit": limit,
+                "used": used,
+                "upgrade_url": axo_billing::CHECKOUT_URL,
+            })),
+        )
+            .into_response()),
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]

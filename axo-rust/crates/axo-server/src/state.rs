@@ -3,8 +3,10 @@ use std::sync::atomic::{AtomicBool, AtomicI64};
 use std::sync::Arc;
 
 use axo_agent::Engine;
+use axo_billing::Billing;
 use axo_browser::BrowserManager;
 use axo_skill_loader::Registry;
+use axo_updater::Updater;
 use axo_verifier::DEFAULT_HEIGHT;
 use axo_workspace::Workspace;
 
@@ -14,6 +16,8 @@ pub struct AppState {
     pub skills: Arc<Registry>,
     pub workspace: Workspace,
     pub browser: Arc<BrowserManager>,
+    pub billing: Arc<Billing>,
+    pub updater: Arc<Updater>,
     pub data_dir: PathBuf,
     pub ingest_running: Arc<AtomicBool>,
     pub ingest_entries: Arc<AtomicI64>,
@@ -27,11 +31,15 @@ impl AppState {
         let db = Arc::new(axo_agent::db::Db::open(&data_dir.join("axo.db"))?);
         let skills = Arc::new(Registry::open(&data_dir.join("registry").join("registry.db"))?);
         let entries = skills.count();
+        let billing = Arc::new(Billing::open(&data_dir.join("subscription.db"))?);
+        let updater = Arc::new(Updater::new(workspace.root().join(".updates")));
         Ok(Self {
             engine: Arc::new(Engine::new(db)),
             skills,
             workspace,
             browser: Arc::new(BrowserManager::new(&data_dir)),
+            billing,
+            updater,
             data_dir,
             ingest_running: Arc::new(AtomicBool::new(false)),
             ingest_entries: Arc::new(AtomicI64::new(entries)),

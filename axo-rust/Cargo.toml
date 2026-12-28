@@ -8,10 +8,12 @@ members = [
   "crates/axo-workspace",
   "crates/axo-verifier",
   "crates/axo-voice",
+  "crates/axo-billing",
+  "crates/axo-updater",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 
@@ -35,3 +37,5 @@ percent-encoding = "2"
 axum = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 async-stream = "0.3"
+hmac = "0.12"
+sha2 = "0.10"

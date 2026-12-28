@@ -185,3 +185,92 @@ export type BrowserText = {
 };
 
 export type ExecutionMode = "manual" | "normal" | "auto";
+
+export type SubscriptionTier = "free" | "pro";
+
+export type SubscriptionQuotas = {
+  /** `null` means unlimited, which is what Pro gets. */
+  voice_calls_per_day: number | null;
+  voice_calls_today: number;
+  voice_calls_remaining: number | null;
+  background_autopilot: boolean;
+  briefing_calls: boolean;
+  docvault: boolean;
+  priority_updates: boolean;
+};
+
+export type SubscriptionPrice = {
+  amount_idr: number;
+  unit_idr: number;
+  units: number;
+  period_days: number;
+};
+
+export type SubscriptionStatus = {
+  tier: SubscriptionTier;
+  device_id: string;
+  order_id: string | null;
+  /** Unix seconds, `null` on the free tier. */
+  expires_at: number | null;
+  days_remaining: number;
+  checkout_url: string;
+  price: SubscriptionPrice;
+  quotas: SubscriptionQuotas;
+};
+
+export type VerifySubscriptionResponse = {
+  ok: boolean;
+  renewed: boolean;
+  status: SubscriptionStatus;
+};
+
+export type VoiceSessionResponse = {
+  ok: boolean;
+  tier: SubscriptionTier;
+  remaining: number | null;
+};
+
+export type UpdateChannel = "pro" | "free";
+
+export type UpdateAsset = {
+  name: string;
+  url: string;
+  size: number;
+};
+
+export type UpdateRelease = {
+  version: string;
+  tag: string;
+  notes: string;
+  url: string;
+  prerelease: boolean;
+  published_at: string | null;
+  assets: UpdateAsset[];
+};
+
+export type UpdateInstalled = {
+  version: string;
+  channel: UpdateChannel;
+  applied_at: number;
+  path: string;
+  files: number;
+  bytes: number;
+};
+
+export type UpdateCheck = {
+  current: string;
+  channel: UpdateChannel;
+  latest: string | null;
+  update_available: boolean;
+  release: UpdateRelease | null;
+  bundle: UpdateAsset | null;
+  installed: UpdateInstalled | null;
+  silent: boolean;
+};
+
+export type UpdateApplyResponse = {
+  ok: boolean;
+  installed: UpdateInstalled;
+  reload_required: boolean;
+  skills: number;
+};
