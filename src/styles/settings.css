@@ -419,3 +419,11 @@
   color: color-mix(in srgb, var(--ink) 46%, transparent);
   white-space: nowrap;
 }
+
+.axo-segmented-3 {
+  margin-top: 8px;
+}
+
+.axo-segmented-3 button {
+  font-size: 12.5px;
+}

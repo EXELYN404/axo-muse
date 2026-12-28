@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+
+const pkg = JSON.parse(
+  readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8"),
+) as { version: string };
 
 const backend = process.env.AXO_BACKEND ?? "http://127.0.0.1:12000";
 const port = Number(process.env.AXO_WEB_PORT ?? 12001);
@@ -13,6 +18,9 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    "import.meta.env.VITE_AXO_VERSION": JSON.stringify(pkg.version),
+  },
   server: {
     port,
     strictPort: true,

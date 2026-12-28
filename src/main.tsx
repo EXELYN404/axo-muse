@@ -20,6 +20,7 @@ import "./styles/overlay-preview.css";
 import "./styles/pages.css";
 import "./styles/settings.css";
 import "./styles/splash.css";
+import "./styles/subscription.css";
 
 applyTheme(readSettings().theme);
 

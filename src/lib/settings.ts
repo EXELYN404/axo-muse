@@ -2,8 +2,11 @@ import type { ExecutionMode, RoutingStrategy } from "../../shared/types";
 
 export type VoiceChoice = "gadis" | "ardi" | "ava";
 
+export type LanguagePreference = "auto" | "id" | "en";
+
 export type Settings = {
   theme: "dark" | "light";
+  language: LanguagePreference;
   execution: ExecutionMode;
   strategy: RoutingStrategy;
   engine: "zero-setup" | "full";
@@ -19,6 +22,7 @@ const KEY = "axo.settings.v1";
 
 export const defaultSettings: Settings = {
   theme: "dark",
+  language: "auto",
   execution: "normal",
   strategy: "balanced",
   engine: "zero-setup",
@@ -39,6 +43,8 @@ export function readSettings(): Settings {
       ...defaultSettings,
       ...parsed,
       theme: parsed.theme === "light" ? "light" : "dark",
+      language:
+        parsed.language === "id" || parsed.language === "en" ? parsed.language : "auto",
       execution:
         parsed.execution === "manual" || parsed.execution === "auto"
           ? parsed.execution

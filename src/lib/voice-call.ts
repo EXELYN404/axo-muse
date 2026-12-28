@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
-import { api } from "./api";
+import { AxoApiError, api } from "./api";
 import { createSession, newMessage, saveMessage } from "./history";
 import { startRingtone, stopRingtone } from "./ringtones";
+import { openUpgrade } from "./subscription";
 import type { Settings } from "./settings";
 import { appendDelta, readSSE } from "./stream";
 
@@ -420,7 +421,20 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
   }, [state.phase]);
 
   const actions = {
-    dial: () => dispatch({ type: "dial" }),
+    dial: () => {
+      // Free installs get three calls a day; the engine answers 402 once they
+      // are gone, and the plan card is one tap away.
+      void api
+        .voiceSession()
+        .then(() => dispatch({ type: "dial" }))
+        .catch((caught: unknown) => {
+          if (caught instanceof AxoApiError && caught.status === 402) {
+            openUpgrade("voice-quota");
+            return;
+          }
+          dispatch({ type: "dial" });
+        });
+    },
     incoming: (reason: string, title?: string) => dispatch({ type: "incoming", reason, title }),
     accept: () => dispatch({ type: "accept" }),
     reject: () => dispatch({ type: "reject" }),

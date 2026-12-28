@@ -3,10 +3,10 @@ import {
   ChevronRight,
   Gauge,
   KeyRound,
+  Layers,
   Moon,
   Play,
   Plus,
-  Sparkles,
   Sun,
   Trash2,
   Zap,
@@ -17,11 +17,16 @@ import type {
   ExecutionMode,
   ProviderKey,
   RoutingStrategy,
+  SubscriptionStatus,
 } from "../../shared/types";
+import { PlanCard } from "../components/PlanCard";
+import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
+import { resolveLanguage } from "../lib/locale";
+import { focusPlanCard } from "../lib/subscription";
 import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
-import { APP_VERSION, checkForUpdate, type ReleaseInfo } from "../lib/version";
+import { APP_VERSION } from "../lib/version";
 
 const EXECUTION: Array<{ id: ExecutionMode; label: string; hint: string }> = [
   {
@@ -62,10 +67,20 @@ export function SettingsPage({
   settings,
   onChange,
   onOpenAbout,
+  subscription,
+  onSubscriptionChange,
+  focusPlan = false,
+  onPlanFocused,
+  planNotice,
 }: {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
   onOpenAbout: () => void;
+  subscription: SubscriptionStatus | null;
+  onSubscriptionChange: (status: SubscriptionStatus) => void;
+  focusPlan?: boolean;
+  onPlanFocused?: () => void;
+  planNotice?: string | null;
 }) {
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [keys, setKeys] = useState<ProviderKey[]>([]);
@@ -73,7 +88,7 @@ export function SettingsPage({
   const [secret, setSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [update, setUpdate] = useState<ReleaseInfo | null>(null);
+  const language = resolveLanguage(settings.language);
 
   const load = useCallback(async () => {
     try {
@@ -91,8 +106,10 @@ export function SettingsPage({
   }, [load]);
 
   useEffect(() => {
-    void checkForUpdate().then(setUpdate);
-  }, []);
+    if (!focusPlan) return;
+    focusPlanCard();
+    onPlanFocused?.();
+  }, [focusPlan, onPlanFocused]);
 
   const chooseEngine = async (engine: Settings["engine"]) => {
     onChange({ engine });
@@ -145,6 +162,16 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
+        <p className="axo-kicker">Axo Pass</p>
+        <PlanCard
+          status={subscription}
+          language={language}
+          notice={planNotice}
+          onActivated={onSubscriptionChange}
+        />
+      </div>
+
+      <div className="axo-section">
         <p className="axo-kicker">Appearance</p>
         <div className="axo-card axo-settings-card">
           <div className="axo-segmented" role="radiogroup" aria-label="Theme">
@@ -155,7 +182,7 @@ export function SettingsPage({
               data-active={settings.theme === "dark"}
               onClick={() => onChange({ theme: "dark" })}
             >
-              <Moon size={15} strokeWidth={1.9} />
+              <Moon size={15} strokeWidth={1.6} />
               Dark
             </button>
             <button
@@ -165,9 +192,27 @@ export function SettingsPage({
               data-active={settings.theme === "light"}
               onClick={() => onChange({ theme: "light" })}
             >
-              <Sun size={15} strokeWidth={1.9} />
+              <Sun size={15} strokeWidth={1.6} />
               Light
             </button>
+          </div>
+          <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label="Language">
+            {([
+              { id: "auto", label: "Auto" },
+              { id: "id", label: "Indonesia" },
+              { id: "en", label: "English" },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={settings.language === item.id}
+                data-active={settings.language === item.id}
+                onClick={() => onChange({ language: item.id })}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -208,7 +253,7 @@ export function SettingsPage({
             onClick={() => void chooseEngine("zero-setup")}
           >
             <span className="axo-engine-icon">
-              <Sparkles size={16} strokeWidth={1.9} />
+              <Layers size={16} strokeWidth={1.6} />
             </span>
             <strong>Zero-Setup</strong>
             <small>No API key. Axo routes across the built-in free pool in every mode.</small>
@@ -449,6 +494,11 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
+        <p className="axo-kicker">Updates</p>
+        <UpdateCard tier={subscription?.tier ?? "free"} />
+      </div>
+
+      <div className="axo-section">
         <p className="axo-kicker">About</p>
         <button type="button" className="axo-card axo-settings-link" onClick={onOpenAbout}>
           <span>
@@ -457,16 +507,6 @@ export function SettingsPage({
           </span>
           <ChevronRight size={16} strokeWidth={1.9} />
         </button>
-        {update ? (
-          <a
-            className="axo-update"
-            href={update.url}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            Version {update.version} is available
-          </a>
-        ) : null}
       </div>
     </section>
   );

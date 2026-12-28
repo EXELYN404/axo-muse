@@ -29,6 +29,7 @@ describe("settings", () => {
   it("round-trips a saved preference", () => {
     const next: Settings = {
       theme: "light",
+      language: "id",
       execution: "auto",
       engine: "full",
       strategy: "fastest",

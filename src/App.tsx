@@ -4,11 +4,14 @@ import type { ModeId, Session } from "../shared/types";
 import { BottomNav, TABS, type TabId } from "./components/BottomNav";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { CompanionAvatar } from "./components/Mascot";
+import { SubscriptionPill } from "./components/SubscriptionPill";
 import { CallOverlay } from "./components/VoiceCall";
 import { api } from "./lib/api";
 import { deleteSession, listSessions } from "./lib/history";
+import { resolveLanguage } from "./lib/locale";
 import { axoPresence, usePresence } from "./lib/presence";
 import { applyTheme, readSettings, writeSettings, type Settings } from "./lib/settings";
+import { UPGRADE_EVENT, useSubscription } from "./lib/subscription";
 import { useVoiceCall } from "./lib/voice-call";
 import { AboutPage } from "./pages/AboutPage";
 import { BrowserPage } from "./pages/BrowserPage";
@@ -33,7 +36,11 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0);
   const [seed, setSeed] = useState<string | null>(null);
   const [chatEmpty, setChatEmpty] = useState(true);
+  const [focusPlan, setFocusPlan] = useState(false);
+  const [planNotice, setPlanNotice] = useState<string | null>(null);
   const presence = usePresence();
+  const subscription = useSubscription();
+  const language = resolveLanguage(settings.language);
   const call = useVoiceCall({ settings, mode });
 
   const refreshSessions = useCallback(async () => {
@@ -76,6 +83,23 @@ export default function App() {
     setAbout(false);
     window.history.replaceState(null, "", next === "chat" ? "#" : `#${next}`);
   }, []);
+
+  // The engine answers 402 when a free install runs out of voice calls; the
+  // upgrade path is the plan card, so bring it into view.
+  useEffect(() => {
+    const onUpgrade = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
+      setPlanNotice(
+        reason === "voice-quota"
+          ? "Kuota Voice Call gratis hari ini habis. Axo Pro membuka panggilan tanpa batas."
+          : null,
+      );
+      setFocusPlan(true);
+      go("settings");
+    };
+    window.addEventListener(UPGRADE_EVENT, onUpgrade);
+    return () => window.removeEventListener(UPGRADE_EVENT, onUpgrade);
+  }, [go]);
 
   // A tap on the floating overlay opens the quick chat panel.
   useEffect(() => {
@@ -179,6 +203,15 @@ export default function App() {
               </span>
             </button>
           ) : null}
+          <SubscriptionPill
+            status={subscription.status}
+            language={language}
+            offset={chatVisible}
+            onOpen={() => {
+              setFocusPlan(true);
+              go("settings");
+            }}
+          />
           {chatVisible ? (
             <div className="header-actions">
               <button
@@ -230,6 +263,11 @@ export default function App() {
                 settings={settings}
                 onChange={patchSettings}
                 onOpenAbout={() => setAbout(true)}
+                subscription={subscription.status}
+                onSubscriptionChange={subscription.setStatus}
+                focusPlan={focusPlan}
+                onPlanFocused={() => setFocusPlan(false)}
+                planNotice={planNotice}
               />
             ) : null}
           </div>

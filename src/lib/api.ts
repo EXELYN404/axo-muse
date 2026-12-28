@@ -9,6 +9,12 @@ import type {
   ProjectsResponse,
   RoutingStrategy,
   SkillSearch,
+  SubscriptionStatus,
+  UpdateApplyResponse,
+  UpdateChannel,
+  UpdateCheck,
+  VerifySubscriptionResponse,
+  VoiceSessionResponse,
 } from "../../shared/types";
 import { engineUrl } from "./engine";
 
@@ -30,9 +36,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
+    // Handlers answer `{ "error": "..." }`; show the message, not the envelope.
+    let message = detail.trim();
+    try {
+      const parsed = JSON.parse(message) as { error?: string };
+      if (parsed?.error) message = parsed.error;
+    } catch {
+      /* plain text body */
+    }
     const gateway = response.status >= 500 || response.status === 404;
     throw new AxoApiError(
-      detail.trim().slice(0, 240) ||
+      message.slice(0, 240) ||
         (gateway
           ? "Axo engine is unreachable. Start it with ./dev-all.sh."
           : `Request failed with status ${response.status}`),
@@ -137,6 +151,18 @@ export const api = {
       "/api/voice/trigger-incoming",
       post({ reason, title }),
     ),
+  subscriptionStatus: () => request<SubscriptionStatus>("/api/subscription/status"),
+  verifyTrakteer: (orderIdOrEmail: string) =>
+    request<VerifySubscriptionResponse>(
+      "/api/subscription/verify-trakteer",
+      post({ order_id_or_email: orderIdOrEmail }),
+    ),
+  voiceSession: () =>
+    request<VoiceSessionResponse>("/api/voice/session", { method: "POST" }),
+  updateCheck: (channel: UpdateChannel) =>
+    request<UpdateCheck>(`/api/updater/check?channel=${channel}`),
+  updateApply: (channel: UpdateChannel) =>
+    request<UpdateApplyResponse>("/api/updater/apply", post({ channel })),
   openChat: (body: ChatRequest, signal: AbortSignal) =>
     fetch(engineUrl("/v1/chat"), { ...post(body), signal }),
 };
