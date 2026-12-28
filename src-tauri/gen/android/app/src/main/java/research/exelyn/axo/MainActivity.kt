@@ -101,7 +101,7 @@ class MainActivity : TauriActivity() {
     val params = android.os.Bundle().apply {
       putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "axo-utterance")
     }
-    engine.setOnUtteranceProgressListener(object : TextToSpeech.OnUtteranceProgressListener() {
+    engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
       override fun onStart(utteranceId: String?) {
         runOnUiThread {
           webView?.evaluateJavascript(
