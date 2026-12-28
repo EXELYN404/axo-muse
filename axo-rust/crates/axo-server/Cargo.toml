@@ -26,6 +26,7 @@ tower-http.workspace = true
 async-stream.workspace = true
 futures-util.workspace = true
 base64.workspace = true
+reqwest.workspace = true
 axo-agent = { path = "../axo-agent" }
 axo-browser = { path = "../axo-browser" }
 axo-skill-loader = { path = "../axo-skill-loader" }
@@ -38,3 +39,4 @@ axo-updater = { path = "../axo-updater" }
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+zip.workspace = true

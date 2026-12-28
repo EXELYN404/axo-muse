@@ -214,6 +214,8 @@ export type SubscriptionStatus = {
   expires_at: number | null;
   days_remaining: number;
   checkout_url: string;
+  /** False when this build has no pinned verifier key. */
+  verifier_ready: boolean;
   price: SubscriptionPrice;
   quotas: SubscriptionQuotas;
 };
@@ -273,4 +275,15 @@ export type UpdateApplyResponse = {
   installed: UpdateInstalled;
   reload_required: boolean;
   skills: number;
+};
+
+/** Which copy of the UI the engine is willing to serve. */
+export type ActiveWebServing = "staged" | "bundled" | "external";
+
+export type ActiveWeb = {
+  serving: ActiveWebServing;
+  current: string;
+  version: string | null;
+  web_dir: string | null;
+  installed: UpdateInstalled | null;
 };

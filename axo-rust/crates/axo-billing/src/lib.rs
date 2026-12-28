@@ -1,25 +1,26 @@
-//! Axo Pass: device binding, Trakteer verification, and quota enforcement.
+//! Axo Pass: device binding, verifier-signed claims, and quota enforcement.
 //!
 //! Three layers keep a single Trakteer payment from unlocking many installs:
-//! the buyer pastes this device's id into the support message, the server only
-//! accepts an order whose message carries that id and that nobody else claimed,
-//! and the activated row is signed with an HMAC that is re-checked on every
-//! read. Editing `subscription.db` by hand invalidates the signature and drops
-//! the install back to `free`.
+//! the buyer pastes this device's id into the support message, a verifier that
+//! holds the Trakteer creator key and the Ed25519 private key signs
+//! `device_id|order_id|expires_at`, and this crate only ever holds the public
+//! key that verifies that signature. The signature is re-checked on every read,
+//! so editing `subscription.db` by hand, or copying it to another install,
+//! drops that install back to `free`.
+//!
+//! Nothing in the client can mint a claim: the private key never leaves the
+//! verifier, and the Trakteer key is no longer compiled into the binary.
 
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
-use hmac::{Hmac, Mac};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
-use sha2::Sha256;
+use serde::{Deserialize, Serialize};
 
 pub mod trakteer;
-
-type HmacSha256 = Hmac<Sha256>;
 
 pub const PRICE_IDR: i64 = 40_000;
 pub const PASS_UNIT_IDR: i64 = 5_000;
@@ -30,7 +31,96 @@ pub const FREE_VOICE_CALLS_PER_DAY: i64 = 3;
 pub const TIER_FREE: &str = "free";
 pub const TIER_PRO: &str = "pro";
 
+/// Rotating this label is how a key rotation shows up in logs and status.
+pub const CLAIM_KEY_ID: &str = "axo-claim-1";
+
 const DAY: i64 = 86_400;
+
+/// The verifier's public key. A release build pins it with
+/// `AXO_CLAIM_PUBLIC_KEY=<hex>`; a runtime variable wins so a self-hosted
+/// verifier can be wired without a rebuild. A public key is safe to ship —
+/// without the private half it cannot sign a claim.
+pub fn configured_claim_key() -> Option<VerifyingKey> {
+    let raw = std::env::var("AXO_CLAIM_PUBLIC_KEY")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| option_env!("AXO_CLAIM_PUBLIC_KEY").map(str::to_string))?;
+    parse_public_key(&raw).ok()
+}
+
+pub fn parse_public_key(hex: &str) -> Result<VerifyingKey> {
+    let bytes = decode_hex(hex)?;
+    let array: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("an Ed25519 public key is 32 bytes"))?;
+    VerifyingKey::from_bytes(&array).context("not a valid Ed25519 public key")
+}
+
+fn decode_hex(value: &str) -> Result<Vec<u8>> {
+    let value = value.trim().trim_start_matches("0x");
+    if value.len() % 2 != 0 {
+        anyhow::bail!("hex string has an odd length");
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|index| {
+            u8::from_str_radix(&value[index..index + 2], 16)
+                .with_context(|| format!("{value} is not hex"))
+        })
+        .collect()
+}
+
+/// The exact bytes the verifier signs.
+pub fn claim_payload(device_id: &str, order_id: &str, expires_at: i64) -> String {
+    format!("{device_id}|{order_id}|{expires_at}")
+}
+
+/// What the verifier hands back after a settled Trakteer support.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claim {
+    pub device_id: String,
+    pub order_id: String,
+    pub expires_at: i64,
+    #[serde(default)]
+    pub amount_idr: i64,
+    #[serde(default)]
+    pub supporter_email: Option<String>,
+    /// Hex Ed25519 signature over [`claim_payload`].
+    pub signature: String,
+    #[serde(default)]
+    pub key_id: String,
+}
+
+/// Checks a claim against the pinned key before any of it is trusted.
+pub fn verify_claim(
+    claim: &Claim,
+    key: &VerifyingKey,
+    device_id: &str,
+    now: i64,
+) -> Result<(), ClaimError> {
+    if claim.device_id != device_id {
+        return Err(ClaimError::InvalidClaim(
+            "this pass was issued to another device".into(),
+        ));
+    }
+    if claim.order_id.trim().is_empty() {
+        return Err(ClaimError::InvalidClaim(
+            "the claim carries no order id".into(),
+        ));
+    }
+    if claim.expires_at <= now {
+        return Err(ClaimError::InvalidClaim(
+            "this pass has already expired".into(),
+        ));
+    }
+    let bytes = decode_hex(&claim.signature)
+        .map_err(|error| ClaimError::InvalidClaim(format!("bad signature: {error:#}")))?;
+    let signature = Signature::from_slice(&bytes)
+        .map_err(|_| ClaimError::InvalidClaim("bad signature length".into()))?;
+    let payload = claim_payload(&claim.device_id, &claim.order_id, claim.expires_at);
+    key.verify(payload.as_bytes(), &signature)
+        .map_err(|_| ClaimError::InvalidClaim("the claim signature does not verify".into()))
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Price {
@@ -60,6 +150,9 @@ pub struct Status {
     pub expires_at: Option<i64>,
     pub days_remaining: i64,
     pub checkout_url: String,
+    /// False when this build has no pinned verifier key, so the UI can say why
+    /// activation is unavailable instead of failing silently.
+    pub verifier_ready: bool,
     pub price: Price,
     pub quotas: Quotas,
 }
@@ -73,9 +166,9 @@ impl Status {
 #[derive(Debug)]
 pub enum ClaimError {
     AlreadyClaimedByAnotherDevice,
-    DeviceNotBound,
     AmountTooLow { paid_idr: i64 },
-    NotPaid { status: String },
+    InvalidClaim(String),
+    VerifierNotConfigured,
     Storage(String),
 }
 
@@ -86,15 +179,15 @@ impl std::fmt::Display for ClaimError {
                 f,
                 "this Trakteer order is already bound to another device"
             ),
-            Self::DeviceNotBound => write!(
-                f,
-                "paste this device id into the Trakteer support message, then verify again"
-            ),
             Self::AmountTooLow { paid_idr } => write!(
                 f,
                 "the support is Rp {paid_idr}, Axo Pass needs Rp {PRICE_IDR}"
             ),
-            Self::NotPaid { status } => write!(f, "this support is not settled yet ({status})"),
+            Self::InvalidClaim(reason) => write!(f, "{reason}"),
+            Self::VerifierNotConfigured => write!(
+                f,
+                "this build has no claim verifier key; set AXO_CLAIM_PUBLIC_KEY"
+            ),
             Self::Storage(message) => write!(f, "cannot read the subscription store: {message}"),
         }
     }
@@ -123,7 +216,7 @@ pub struct ClaimOutcome {
 struct Inner {
     conn: Connection,
     device_id: String,
-    secret: String,
+    claim_key: Option<VerifyingKey>,
 }
 
 pub struct Billing {
@@ -137,21 +230,31 @@ impl Billing {
         }
         let conn = Connection::open(path)
             .with_context(|| format!("cannot open {}", path.display()))?;
-        Self::from_connection(conn)
+        Self::from_connection(conn, configured_claim_key())
     }
 
     #[cfg(test)]
     pub fn in_memory() -> Result<Self> {
-        Self::from_connection(Connection::open_in_memory()?)
+        Self::from_connection(Connection::open_in_memory()?, None)
     }
 
-    fn from_connection(conn: Connection) -> Result<Self> {
+    /// A throwaway store pinned to `key`, for tests and for the verifier's own
+    /// round-trip checks.
+    pub fn in_memory_with_key(key: VerifyingKey) -> Result<Self> {
+        Self::from_connection(Connection::open_in_memory()?, Some(key))
+    }
+
+    pub fn open_with_key(path: &Path, key: VerifyingKey) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        Self::from_connection(conn, Some(key))
+    }
+
+    fn from_connection(conn: Connection, claim_key: Option<VerifyingKey>) -> Result<Self> {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS device (
                id INTEGER PRIMARY KEY CHECK (id = 1),
                device_id TEXT NOT NULL,
-               secret TEXT NOT NULL,
                created_at INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS subscription (
@@ -175,34 +278,29 @@ impl Billing {
                calls INTEGER NOT NULL
              );",
         )?;
+        // Stores written by the HMAC build kept a local signing secret; the
+        // client no longer holds one, so the column goes away.
+        drop_column(&conn, "device", "secret");
 
-        let existing: Option<(String, String)> = conn
-            .query_row("SELECT device_id, secret FROM device WHERE id = 1", [], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+        let existing: Option<String> = conn
+            .query_row("SELECT device_id FROM device WHERE id = 1", [], |row| row.get(0))
             .optional()?;
-        let (device_id, secret) = match existing {
-            Some(pair) => pair,
+        let device_id = match existing {
+            Some(value) => value,
             None => {
                 let device_id = new_device_id();
-                let secret = std::env::var("AXO_INTERNAL_SECRET")
-                    .ok()
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| value.len() >= 16)
-                    .unwrap_or_else(random_hex);
                 conn.execute(
-                    "INSERT INTO device (id, device_id, secret, created_at) VALUES (1, ?1, ?2, ?3)",
-                    params![device_id, secret, now()],
+                    "INSERT INTO device (id, device_id, created_at) VALUES (1, ?1, ?2)",
+                    params![device_id, now()],
                 )?;
-                (device_id, secret)
+                device_id
             }
         };
-
         Ok(Self {
             inner: Mutex::new(Inner {
                 conn,
                 device_id,
-                secret,
+                claim_key,
             }),
         })
     }
@@ -213,6 +311,10 @@ impl Billing {
 
     pub fn device_id(&self) -> String {
         self.lock().device_id.clone()
+    }
+
+    pub fn verifier_ready(&self) -> bool {
+        self.lock().claim_key.is_some()
     }
 
     pub fn status(&self) -> Result<Status> {
@@ -239,12 +341,19 @@ impl Billing {
         let mut order_id = None;
         let mut expires_at = None;
         if let Some((order, device, amount, expires, signature)) = row {
+            let claim = Claim {
+                device_id: device,
+                order_id: order.clone(),
+                expires_at: expires,
+                amount_idr: amount,
+                supporter_email: None,
+                signature,
+                key_id: CLAIM_KEY_ID.to_string(),
+            };
             // A row edited by hand, or copied from another install, fails here.
-            let expected = sign(&inner.secret, &inner.device_id, &order, expires);
-            let genuine = device == inner.device_id
-                && amount >= PRICE_IDR
-                && expires > now
-                && constant_eq(&signature, &expected);
+            let genuine = inner.claim_key.as_ref().is_some_and(|key| {
+                verify_claim(&claim, key, &inner.device_id, now).is_ok() && amount >= PRICE_IDR
+            });
             if genuine {
                 order_id = Some(order);
                 expires_at = Some(expires);
@@ -265,6 +374,7 @@ impl Billing {
             expires_at,
             days_remaining,
             checkout_url: CHECKOUT_URL.to_string(),
+            verifier_ready: inner.claim_key.is_some(),
             price: Price {
                 amount_idr: PRICE_IDR,
                 unit_idr: PASS_UNIT_IDR,
@@ -287,37 +397,24 @@ impl Billing {
         })
     }
 
-    /// Activates (or renews) Axo Pass from a verified Trakteer support.
-    pub fn claim(
-        &self,
-        support: &trakteer::Support,
-        query: &str,
-    ) -> Result<ClaimOutcome, ClaimError> {
+    /// Stores a claim the verifier signed. The signature is kept verbatim and
+    /// re-checked by [`Billing::status`], so a hand-edited row is worthless.
+    pub fn apply_claim(&self, claim: &Claim) -> Result<ClaimOutcome, ClaimError> {
         let inner = self.lock();
+        let key = inner
+            .claim_key
+            .as_ref()
+            .ok_or(ClaimError::VerifierNotConfigured)?;
+        verify_claim(claim, key, &inner.device_id, now())?;
+        if claim.amount_idr < PRICE_IDR {
+            return Err(ClaimError::AmountTooLow {
+                paid_idr: claim.amount_idr,
+            });
+        }
+
         let device = inner.device_id.clone();
-        let order = order_key(support, query);
-
-        let paid = support.amount_idr();
-        if paid < PRICE_IDR {
-            return Err(ClaimError::AmountTooLow { paid_idr: paid });
-        }
-        if let Some(status) = support.status.as_deref() {
-            let lowered = status.to_lowercase();
-            if matches!(
-                lowered.as_str(),
-                "pending" | "unpaid" | "failed" | "cancel" | "cancelled" | "canceled"
-                    | "expired" | "refund" | "refunded"
-            ) {
-                return Err(ClaimError::NotPaid {
-                    status: status.to_string(),
-                });
-            }
-        }
-        if !support.binds_device(&device) {
-            return Err(ClaimError::DeviceNotBound);
-        }
-
-        let claimed_by: Option<String> = inner
+        let order = claim.order_id.trim().to_string();
+        let owner: Option<String> = inner
             .conn
             .query_row(
                 "SELECT device_id FROM claimed_orders WHERE order_id = ?1",
@@ -326,13 +423,13 @@ impl Billing {
             )
             .optional()
             .map_err(|error| ClaimError::Storage(error.to_string()))?;
-        if let Some(owner) = claimed_by {
+        if let Some(owner) = owner {
             if owner != device {
                 return Err(ClaimError::AlreadyClaimedByAnotherDevice);
             }
         }
 
-        let now = now();
+        let stamp = now();
         let current_expiry: Option<i64> = inner
             .conn
             .query_row("SELECT expires_at FROM subscription WHERE id = 1", [], |row| {
@@ -340,11 +437,6 @@ impl Billing {
             })
             .optional()
             .map_err(|error| ClaimError::Storage(error.to_string()))?;
-        // Renewing before the pass runs out adds to what is left.
-        let base = current_expiry.filter(|expires| *expires > now).unwrap_or(now);
-        let expires = base + PERIOD_DAYS * DAY;
-        let signature = sign(&inner.secret, &device, &order, expires);
-
         inner
             .conn
             .execute(
@@ -357,7 +449,7 @@ impl Billing {
                    activated_at = excluded.activated_at,
                    expires_at = excluded.expires_at,
                    signature = excluded.signature",
-                params![order, device, paid, now, expires, signature],
+                params![order, device, claim.amount_idr, stamp, claim.expires_at, claim.signature],
             )
             .map_err(|error| ClaimError::Storage(error.to_string()))?;
         inner
@@ -366,11 +458,11 @@ impl Billing {
                 "INSERT INTO claimed_orders (order_id, device_id, supporter_email, amount_idr, claimed_at)
                  VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(order_id) DO NOTHING",
-                params![order, device, support.email, paid, now],
+                params![order, device, claim.supporter_email, claim.amount_idr, stamp],
             )
             .map_err(|error| ClaimError::Storage(error.to_string()))?;
 
-        let renewed = current_expiry.is_some_and(|previous| previous > now);
+        let renewed = current_expiry.is_some_and(|previous| previous > stamp);
         drop(inner);
         let status = self
             .status()
@@ -412,18 +504,17 @@ impl Billing {
     }
 }
 
-fn order_key(support: &trakteer::Support, query: &str) -> String {
-    support
-        .order_id
-        .clone()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| {
-            if support.id.trim().is_empty() {
-                query.trim().to_string()
-            } else {
-                format!("support-{}", support.id)
-            }
-        })
+fn drop_column(conn: &Connection, table: &str, column: &str) {
+    let present: i64 = conn
+        .query_row(
+            &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
+            params![column],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if present > 0 {
+        let _ = conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column};"));
+    }
 }
 
 fn today_voice_calls(conn: &Connection) -> Result<i64> {
@@ -478,44 +569,34 @@ fn random_hex() -> String {
     out
 }
 
-pub fn sign(secret: &str, device_id: &str, order_id: &str, expires_at: i64) -> String {
-    let payload = format!("{device_id}|{order_id}|{expires_at}");
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("hmac accepts any key");
-    mac.update(payload.as_bytes());
-    mac.finalize()
-        .into_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn constant_eq(left: &str, right: &str) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    left.bytes()
-        .zip(right.bytes())
-        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-        == 0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trakteer::Support;
+    use ed25519_dalek::{Signer, SigningKey};
 
-    fn support(device: &str, total: i64) -> Support {
-        Support {
-            id: "77".into(),
-            order_id: Some("TRK-1".into()),
-            email: Some("buyer@mail.com".into()),
-            message: Some(format!("Axo Pass {device}")),
-            quantity: Some(8),
-            unit_price: Some(PASS_UNIT_IDR),
-            total: Some(total),
-            status: Some("success".into()),
-            created_at: None,
+    fn issuer() -> SigningKey {
+        SigningKey::from_bytes(&[7u8; 32])
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn claim_for(signing: &SigningKey, device: &str, order: &str, expires: i64) -> Claim {
+        let payload = claim_payload(device, order, expires);
+        Claim {
+            device_id: device.to_string(),
+            order_id: order.to_string(),
+            expires_at: expires,
+            amount_idr: PRICE_IDR,
+            supporter_email: Some("buyer@mail.com".into()),
+            signature: hex(&signing.sign(payload.as_bytes()).to_bytes()),
+            key_id: CLAIM_KEY_ID.to_string(),
         }
+    }
+
+    fn billing() -> Billing {
+        Billing::in_memory_with_key(issuer().verifying_key()).unwrap()
     }
 
     #[test]
@@ -527,39 +608,82 @@ mod tests {
     }
 
     #[test]
-    fn claim_activates_thirty_days() {
-        let billing = Billing::in_memory().unwrap();
+    fn a_signed_claim_activates_thirty_days() {
+        let billing = billing();
         let device = billing.device_id();
-        let outcome = billing.claim(&support(&device, PRICE_IDR), "TRK-1").unwrap();
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() + 30 * DAY);
+        let outcome = billing.apply_claim(&claim).unwrap();
         assert_eq!(outcome.status.tier, TIER_PRO);
         assert_eq!(outcome.status.days_remaining, 30);
         assert!(outcome.status.quotas.voice_calls_per_day.is_none());
+        assert!(outcome.status.verifier_ready);
     }
 
     #[test]
-    fn claim_rejects_a_support_without_the_device_id() {
-        let billing = Billing::in_memory().unwrap();
-        let error = billing
-            .claim(&support("AXO-1111-2222", PRICE_IDR), "TRK-1")
-            .unwrap_err();
-        assert!(matches!(error, ClaimError::DeviceNotBound));
+    fn a_claim_for_another_device_is_refused() {
+        let billing = billing();
+        let claim = claim_for(&issuer(), "AXO-1111-2222", "TRK-1", now() + DAY);
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::InvalidClaim(_)
+        ));
     }
 
     #[test]
-    fn claim_rejects_underpayment() {
+    fn a_claim_signed_by_another_key_is_refused() {
+        let billing = billing();
+        let device = billing.device_id();
+        let rogue = SigningKey::from_bytes(&[9u8; 32]);
+        let claim = claim_for(&rogue, &device, "TRK-1", now() + DAY);
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::InvalidClaim(_)
+        ));
+    }
+
+    #[test]
+    fn an_expired_claim_is_refused() {
+        let billing = billing();
+        let device = billing.device_id();
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() - 1);
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::InvalidClaim(_)
+        ));
+    }
+
+    #[test]
+    fn an_underpaid_claim_is_refused() {
+        let billing = billing();
+        let device = billing.device_id();
+        let mut claim = claim_for(&issuer(), &device, "TRK-1", now() + DAY);
+        claim.amount_idr = 10_000;
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::AmountTooLow { .. }
+        ));
+    }
+
+    #[test]
+    fn a_build_without_a_pinned_key_stays_free() {
         let billing = Billing::in_memory().unwrap();
         let device = billing.device_id();
-        let error = billing
-            .claim(&support(&device, 10_000), "TRK-1")
-            .unwrap_err();
-        assert!(matches!(error, ClaimError::AmountTooLow { .. }));
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() + DAY);
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::VerifierNotConfigured
+        ));
+        let status = billing.status().unwrap();
+        assert_eq!(status.tier, TIER_FREE);
+        assert!(!status.verifier_ready);
     }
 
     #[test]
     fn a_tampered_row_falls_back_to_free() {
-        let billing = Billing::in_memory().unwrap();
+        let billing = billing();
         let device = billing.device_id();
-        billing.claim(&support(&device, PRICE_IDR), "TRK-1").unwrap();
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() + 30 * DAY);
+        billing.apply_claim(&claim).unwrap();
         {
             let inner = billing.lock();
             inner
@@ -570,16 +694,15 @@ mod tests {
                 )
                 .unwrap();
         }
-        let status = billing.status().unwrap();
-        assert_eq!(status.tier, TIER_FREE);
-        assert!(status.expires_at.is_none());
+        assert_eq!(billing.status().unwrap().tier, TIER_FREE);
     }
 
     #[test]
     fn a_subscription_copied_from_another_device_stays_free() {
-        let billing = Billing::in_memory().unwrap();
+        let billing = billing();
         let device = billing.device_id();
-        billing.claim(&support(&device, PRICE_IDR), "TRK-1").unwrap();
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() + 30 * DAY);
+        billing.apply_claim(&claim).unwrap();
         {
             let inner = billing.lock();
             // What copying subscription.db to a second install looks like.
@@ -592,6 +715,28 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(billing.status().unwrap().tier, TIER_FREE);
+    }
+
+    #[test]
+    fn an_order_bound_elsewhere_is_refused() {
+        let billing = billing();
+        let device = billing.device_id();
+        let claim = claim_for(&issuer(), &device, "TRK-1", now() + 30 * DAY);
+        billing.apply_claim(&claim).unwrap();
+        {
+            let inner = billing.lock();
+            inner
+                .conn
+                .execute(
+                    "UPDATE claimed_orders SET device_id = 'AXO-9999-9999' WHERE order_id = 'TRK-1'",
+                    [],
+                )
+                .unwrap();
+        }
+        assert!(matches!(
+            billing.apply_claim(&claim).unwrap_err(),
+            ClaimError::AlreadyClaimedByAnotherDevice
+        ));
     }
 
     #[test]
@@ -611,9 +756,11 @@ mod tests {
 
     #[test]
     fn pro_is_never_limited() {
-        let billing = Billing::in_memory().unwrap();
+        let billing = billing();
         let device = billing.device_id();
-        billing.claim(&support(&device, PRICE_IDR), "TRK-1").unwrap();
+        billing
+            .apply_claim(&claim_for(&issuer(), &device, "TRK-1", now() + 30 * DAY))
+            .unwrap();
         for _ in 0..10 {
             assert!(matches!(
                 billing.begin_voice_call().unwrap(),
@@ -623,33 +770,15 @@ mod tests {
     }
 
     #[test]
-    fn an_order_claimed_elsewhere_is_refused() {
-        let billing = Billing::in_memory().unwrap();
-        let device = billing.device_id();
-        billing.claim(&support(&device, PRICE_IDR), "TRK-1").unwrap();
-        {
-            let inner = billing.lock();
-            inner
-                .conn
-                .execute(
-                    "UPDATE claimed_orders SET device_id = 'AXO-9999-9999' WHERE order_id = 'TRK-1'",
-                    [],
-                )
-                .unwrap();
-        }
-        let error = billing
-            .claim(&support(&device, PRICE_IDR), "TRK-1")
-            .unwrap_err();
-        assert!(matches!(error, ClaimError::AlreadyClaimedByAnotherDevice));
+    fn the_claim_payload_is_pipe_delimited() {
+        assert_eq!(claim_payload("AXO-1", "TRK-1", 100), "AXO-1|TRK-1|100");
     }
 
     #[test]
-    fn signature_is_stable_and_secret_bound() {
-        let a = sign("secret-a", "AXO-1", "TRK-1", 100);
-        let b = sign("secret-a", "AXO-1", "TRK-1", 100);
-        let c = sign("secret-b", "AXO-1", "TRK-1", 100);
-        assert_eq!(a, b);
-        assert_ne!(a, c);
-        assert_eq!(a.len(), 64);
+    fn a_public_key_round_trips_through_hex() {
+        let encoded = hex(&issuer().verifying_key().to_bytes());
+        assert_eq!(parse_public_key(&encoded).unwrap(), issuer().verifying_key());
+        assert!(parse_public_key("not-hex").is_err());
+        assert!(parse_public_key(&encoded[..62]).is_err());
     }
 }

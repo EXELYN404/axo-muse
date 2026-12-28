@@ -12,5 +12,4 @@ tracing.workspace = true
 reqwest.workspace = true
 rusqlite.workspace = true
 uuid.workspace = true
-hmac.workspace = true
-sha2.workspace = true
+ed25519-dalek.workspace = true

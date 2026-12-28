@@ -12,6 +12,7 @@ function status(tier: "free" | "pro"): SubscriptionStatus {
     expires_at: tier === "pro" ? 1_800_000_000 : null,
     days_remaining: tier === "pro" ? 30 : 0,
     checkout_url: "https://trakteer.id/exelyn_books/tip?quantity=8",
+    verifier_ready: true,
     price: { amount_idr: 40_000, unit_idr: 5_000, units: 8, period_days: 30 },
     quotas: {
       voice_calls_per_day: tier === "pro" ? null : 3,

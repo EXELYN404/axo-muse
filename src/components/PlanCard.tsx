@@ -29,6 +29,7 @@ export function PlanCard({
 
   const pro = status?.tier === "pro";
   const deviceId = status?.device_id ?? "";
+  const verifierReady = status?.verifier_ready;
 
   const verify = async () => {
     if (!query.trim() || busy) return;
@@ -127,6 +128,7 @@ export function PlanCard({
         <div className="axo-plan-verify">
           <input
             value={query}
+            disabled={verifierReady === false}
             placeholder={copy.verifyPlaceholder}
             aria-label={copy.verifyPlaceholder}
             autoComplete="off"
@@ -136,7 +138,11 @@ export function PlanCard({
               if (event.key === "Enter") void verify();
             }}
           />
-          <button type="button" disabled={busy || !query.trim()} onClick={() => void verify()}>
+          <button
+            type="button"
+            disabled={busy || !query.trim() || verifierReady === false}
+            onClick={() => void verify()}
+          >
             {busy ? (
               <Loader2 size={14} strokeWidth={1.6} className="axo-spin" aria-hidden="true" />
             ) : null}
@@ -144,6 +150,12 @@ export function PlanCard({
           </button>
         </div>
         <p className="axo-settings-hint">{copy.checkoutHint}</p>
+        {verifierReady === false ? (
+          <p className="axo-settings-hint">
+            This build has no claim verifier key, so activation is closed. Rebuild with
+            AXO_CLAIM_PUBLIC_KEY once the verifier is running.
+          </p>
+        ) : null}
         {message ? <p className="axo-plan-ok">{message}</p> : null}
         {error ? <p className="axo-settings-error">{error}</p> : null}
         {notice && !error ? <p className="axo-plan-note">{notice}</p> : null}

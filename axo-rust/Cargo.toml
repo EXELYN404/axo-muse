@@ -10,6 +10,7 @@ members = [
   "crates/axo-voice",
   "crates/axo-billing",
   "crates/axo-updater",
+  "crates/axo-claim-verifier",
 ]
 
 [workspace.package]
@@ -37,5 +38,4 @@ percent-encoding = "2"
 axum = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 async-stream = "0.3"
-hmac = "0.12"
-sha2 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
