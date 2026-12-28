@@ -7,6 +7,7 @@ import App from "./App";
 import { CallPreview, isCallPreview } from "./CallPreview";
 import { OverlayPreview, isOverlayPreview } from "./OverlayPreview";
 import { RingtonePreview, isTonePreview } from "./RingtonePreview";
+import { BootSplash } from "./SplashScreen";
 import { applyTheme, readSettings } from "./lib/settings";
 import "./motion.css";
 import "./companion-avatar.css";
@@ -18,6 +19,7 @@ import "./styles/drawer.css";
 import "./styles/overlay-preview.css";
 import "./styles/pages.css";
 import "./styles/settings.css";
+import "./styles/splash.css";
 
 applyTheme(readSettings().theme);
 
@@ -56,7 +58,10 @@ createRoot(document.getElementById("root")!).render(
     ) : overlayMock ? (
       <OverlayPreview />
     ) : (
-      <App />
+      <>
+        <BootSplash />
+        <App />
+      </>
     )}
   </StrictMode>,
 );
