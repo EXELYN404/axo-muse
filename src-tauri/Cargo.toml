@@ -1,6 +1,6 @@
 [package]
 name = "axo"
-version = "0.1.0"
+version = "0.1.1"
 description = "Axo — personal AI agent by Exelyn Research"
 edition = "2021"
 rust-version = "1.77"
