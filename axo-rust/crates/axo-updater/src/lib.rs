@@ -114,6 +114,12 @@ impl Updater {
         path.is_dir().then_some(path)
     }
 
+    /// The staged bundle only counts when it can actually boot a webview.
+    pub fn active_web_dir(&self) -> Option<PathBuf> {
+        self.staged_web_dir()
+            .filter(|path| path.join("index.html").is_file())
+    }
+
     pub async fn check(&self, channel: Channel, current: &str) -> Result<Check> {
         let payload = self.releases().await?;
         let releases = parse_releases(&payload);
@@ -162,10 +168,19 @@ impl Updater {
             return Err(anyhow!("update bundle is larger than the {MAX_BUNDLE} byte cap"));
         }
 
-        let target = self.dir.join(&release.version).join("web");
-        let files = extract_zip(&bytes, &target)?;
+        self.stage_bytes(&release.version, channel, &bytes)
+    }
+
+    /// Extracts a bundle that was already downloaded. `apply` calls this, and a
+    /// local build or a test can stage a bundle without touching the network.
+    pub fn stage_bytes(&self, version: &str, channel: Channel, bytes: &[u8]) -> Result<Installed> {
+        let target = self.dir.join(version).join("web");
+        let files = extract_zip(bytes, &target)?;
+        if !target.join("index.html").is_file() {
+            return Err(anyhow!("the bundle has no index.html"));
+        }
         let installed = Installed {
-            version: release.version.clone(),
+            version: version.to_string(),
             channel,
             applied_at: now(),
             path: target.display().to_string(),

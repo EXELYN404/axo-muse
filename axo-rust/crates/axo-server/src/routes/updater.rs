@@ -70,3 +70,16 @@ pub async fn staged(State(state): State<AppState>) -> Result<Json<Value>, ApiErr
             .map(|path| path.display().to_string()),
     })))
 }
+
+/// What the shell should load: the staged bundle when the updater has one that
+/// can boot, otherwise the assets the installer shipped.
+pub async fn active(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let (serving, dir) = crate::web::serving(&state);
+    Ok(Json(json!({
+        "serving": serving,
+        "current": CURRENT,
+        "version": state.updater.state().map(|installed| installed.version),
+        "web_dir": dir.map(|path| path.display().to_string()),
+        "installed": state.updater.state(),
+    })))
+}

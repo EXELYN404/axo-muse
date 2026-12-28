@@ -12,6 +12,7 @@ import { resolveLanguage } from "./lib/locale";
 import { axoPresence, usePresence } from "./lib/presence";
 import { applyTheme, readSettings, writeSettings, type Settings } from "./lib/settings";
 import { UPGRADE_EVENT, useSubscription } from "./lib/subscription";
+import { followStagedBundle } from "./lib/updater";
 import { useVoiceCall } from "./lib/voice-call";
 import { AboutPage } from "./pages/AboutPage";
 import { BrowserPage } from "./pages/BrowserPage";
@@ -50,6 +51,11 @@ export default function App() {
   useEffect(() => {
     void refreshSessions();
   }, [refreshSessions]);
+
+  // A staged web bundle outranks the assets the installer shipped.
+  useEffect(() => {
+    void followStagedBundle();
+  }, []);
 
   useEffect(() => {
     applyTheme(settings.theme);

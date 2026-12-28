@@ -1,4 +1,5 @@
 import type {
+  ActiveWeb,
   BrowserSession,
   BrowserText,
   EngineStatus,
@@ -163,6 +164,7 @@ export const api = {
     request<UpdateCheck>(`/api/updater/check?channel=${channel}`),
   updateApply: (channel: UpdateChannel) =>
     request<UpdateApplyResponse>("/api/updater/apply", post({ channel })),
+  updaterActive: () => request<ActiveWeb>("/api/updater/active"),
   openChat: (body: ChatRequest, signal: AbortSignal) =>
     fetch(engineUrl("/v1/chat"), { ...post(body), signal }),
 };

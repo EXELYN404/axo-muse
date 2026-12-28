@@ -93,3 +93,26 @@ device can prevent that. What the split does prevent is a **valid** pass being
 minted or moved: no key in the binary, no signature in the store that the
 client could produce, and one order bound to exactly one device id on the
 verifier.
+
+## Web bundle updates
+
+The installer and the APK bake `dist/` into the binary, which an update cannot
+rewrite. So `POST /api/updater/apply` stages the release's `axo-web-<version>.zip`
+under the workspace, and the engine serves that directory:
+
+| Route | Serves |
+| --- | --- |
+| `GET /` | the staged `index.html` |
+| `GET /assets/*` | hashed assets, `immutable` cache |
+| `GET /goals` | `index.html`, so client-side routes still boot |
+| `GET /api/updater/active` | `{"serving":"staged"\|"bundled", "version": …}` |
+
+The shell follows it: at boot, and on the update card's Reload button, the UI
+asks `/api/updater/active`; when the engine reports `staged` and the document
+did not come from the engine, it navigates to `http://127.0.0.1:12000/`. A
+staged directory without `index.html` is ignored, so a broken bundle cannot
+brick the app — the shell keeps its own assets.
+
+`cargo test -p axo-server --test web_bundle` proves the swap: it stages a zip
+exactly the way `apply` does and reads the new `index.html` and `assets/app.js`
+back over HTTP.

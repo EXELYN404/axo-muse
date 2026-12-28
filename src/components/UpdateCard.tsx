@@ -2,7 +2,13 @@ import { ArrowDownToLine, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { SubscriptionTier, UpdateCheck, UpdateInstalled } from "../../shared/types";
 import { APP_VERSION } from "../lib/version";
-import { applyUpdate, changelogLines, channelFor, checkUpdate } from "../lib/updater";
+import {
+  applyUpdate,
+  changelogLines,
+  channelFor,
+  checkUpdate,
+  reloadIntoUpdate,
+} from "../lib/updater";
 
 const SILENT_KEY = "axo.update.silent";
 
@@ -81,7 +87,11 @@ export function UpdateCard({ tier }: { tier: SubscriptionTier }) {
             </small>
           </div>
           {ready ? (
-            <button type="button" className="axo-update-action" onClick={() => window.location.reload()}>
+            <button
+              type="button"
+              className="axo-update-action"
+              onClick={() => void reloadIntoUpdate()}
+            >
               <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
               Reload
             </button>

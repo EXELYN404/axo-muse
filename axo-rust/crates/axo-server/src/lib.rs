@@ -3,6 +3,7 @@
 pub mod embedded;
 pub mod routes;
 pub mod state;
+pub mod web;
 
 pub use routes::router;
 pub use state::AppState;

@@ -93,9 +93,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/updater/check", get(updater::check))
         .route("/api/updater/apply", post(updater::apply))
         .route("/api/updater/staged", get(updater::staged))
+        .route("/api/updater/active", get(updater::active))
         .route("/v1/chat", post(chat::chat))
         .route("/v1/chat/completions", post(chat::chat_completions))
         .route("/v1/models", get(agent::v1_models))
+        // The staged web bundle, so an in-app update is what the shell loads.
+        .route("/", get(crate::web::index))
+        .route("/{*path}", get(crate::web::file))
         .with_state(state)
         .layer(CorsLayer::permissive())
 }
