@@ -16,7 +16,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -26,6 +28,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlin.math.hypot
 
 // A foreground service that keeps the Axo companion floating above other apps
 // (SYSTEM_ALERT_WINDOW). It renders a self-contained page in a transparent
@@ -105,25 +108,6 @@ class AxoOverlayService : Service() {
                 document.documentElement.dataset.theme=s.theme||'dark';
                 requestAnimationFrame(measure);
               };
-              var drag=null;
-              pill.addEventListener('pointerdown',function(e){
-                drag={x:e.clientX,y:e.clientY,moved:false};
-                try{pill.setPointerCapture(e.pointerId);}catch(_){}
-              });
-              pill.addEventListener('pointermove',function(e){
-                if(!drag)return;
-                var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-                if(!drag.moved&&Math.sqrt(dx*dx+dy*dy)<6)return;
-                drag.moved=true;drag.x=e.clientX;drag.y=e.clientY;
-                try{AxoOverlay.dragBy(dx,dy);}catch(_){}
-              });
-              pill.addEventListener('pointerup',function(){
-                if(!drag)return;
-                if(drag.moved){try{AxoOverlay.savePosition();}catch(_){}}
-                else{try{AxoOverlay.openChat();}catch(_){}}
-                drag=null;
-              });
-              pill.addEventListener('pointercancel',function(){drag=null;});
               try{window.__axoOverlayUpdate(JSON.parse(AxoOverlay.getPresence()));}catch(_){}
               measure();setTimeout(measure,60);
             })();
@@ -192,6 +176,13 @@ class AxoOverlayService : Service() {
     private var webView: WebView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var appInForeground = false
+
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchStartX = 0
+    private var touchStartY = 0
+    private var touchMoved = false
+    private var layoutPending = false
 
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
@@ -295,7 +286,76 @@ class AxoOverlayService : Service() {
         appInForeground =
             ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         view.visibility = if (appInForeground) View.GONE else View.VISIBLE
+        attachTouch(view)
         view.loadDataWithBaseURL(null, page(), "text/html", "utf-8", null)
+    }
+
+    /**
+     * Dragging happens here rather than in the page: `MotionEvent.rawX/rawY` are
+     * screen coordinates, so moving the window cannot shift the pointer under the
+     * finger the way `clientX/clientY` inside the window do. Layout updates are
+     * coalesced to one per frame, which keeps the bubble glued to the finger.
+     */
+    private fun attachTouch(view: WebView) {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        view.setOnTouchListener { _, event ->
+            val params = layoutParams ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchDownX = event.rawX
+                    touchDownY = event.rawY
+                    touchStartX = params.x
+                    touchStartY = params.y
+                    touchMoved = false
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - touchDownX
+                    val dy = event.rawY - touchDownY
+                    if (!touchMoved && hypot(dx, dy) > slop) touchMoved = true
+                    if (touchMoved) {
+                        moveOverlay(params, (touchStartX + dx).toInt(), (touchStartY + dy).toInt())
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (touchMoved) savePosition(params) else openChat()
+                    touchMoved = false
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    if (touchMoved) savePosition(params)
+                    touchMoved = false
+                    true
+                }
+
+                else -> true
+            }
+        }
+    }
+
+    private fun moveOverlay(params: WindowManager.LayoutParams, x: Int, y: Int) {
+        params.x = x
+        params.y = y
+        keepOnScreen(params)
+        // Keep the grab point under the finger when the clamp pulls the window
+        // back at an edge, so the bubble does not lag behind the next move.
+        if (params.x != x) touchStartX += params.x - x
+        if (params.y != y) touchStartY += params.y - y
+        if (layoutPending) return
+        layoutPending = true
+        webView?.postOnAnimation {
+            layoutPending = false
+            val view = webView ?: return@postOnAnimation
+            try {
+                getSystemService(WindowManager::class.java).updateViewLayout(view, params)
+            } catch (_: Exception) {
+                // The window can disappear between frames.
+            }
+        }
     }
 
     private fun page(): String {
@@ -320,10 +380,10 @@ class AxoOverlayService : Service() {
         onUiThread { view.evaluateJavascript(script, null) }
     }
 
-    private fun keepOnScreen(view: View, params: WindowManager.LayoutParams) {
+    private fun keepOnScreen(params: WindowManager.LayoutParams) {
         val metrics = resources.displayMetrics
-        params.x = params.x.coerceIn(0, (metrics.widthPixels - view.width).coerceAtLeast(0))
-        params.y = params.y.coerceIn(0, (metrics.heightPixels - view.height).coerceAtLeast(0))
+        params.x = params.x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (metrics.heightPixels - params.height).coerceAtLeast(0))
     }
 
     private inner class Bridge {
@@ -339,49 +399,33 @@ class AxoOverlayService : Service() {
                 if (params.width == nextWidth && params.height == nextHeight) return@onUiThread
                 params.width = nextWidth
                 params.height = nextHeight
-                keepOnScreen(view, params)
+                keepOnScreen(params)
                 getSystemService(WindowManager::class.java).updateViewLayout(view, params)
             }
-        }
-
-        @JavascriptInterface
-        fun dragBy(dx: Float, dy: Float) {
-            val view = webView ?: return
-            val params = layoutParams ?: return
-            val density = resources.displayMetrics.density
-            onUiThread {
-                params.x += (dx * density).toInt()
-                params.y += (dy * density).toInt()
-                keepOnScreen(view, params)
-                getSystemService(WindowManager::class.java).updateViewLayout(view, params)
-            }
-        }
-
-        @JavascriptInterface
-        fun savePosition() {
-            val params = layoutParams ?: return
-            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putInt("x", params.x)
-                .putInt("y", params.y)
-                .apply()
         }
 
         @JavascriptInterface
         fun getPresence(): String = current()
+    }
 
-        @JavascriptInterface
-        fun openChat() {
-            val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
-                )
-                putExtra("axo_open_chat", true)
-            } ?: return
-            onUiThread { startActivity(intent) }
-        }
+    private fun savePosition(params: WindowManager.LayoutParams) {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("x", params.x)
+            .putInt("y", params.y)
+            .apply()
+    }
+
+    private fun openChat() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+            )
+            putExtra("axo_open_chat", true)
+        } ?: return
+        startActivity(intent)
     }
 
     override fun onDestroy() {
