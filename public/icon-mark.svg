@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Axo mark">
+  <defs>
+    <linearGradient id="axo-mark" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#F4F4F5" />
+      <stop offset="0.5" stop-color="#7DD3FC" />
+      <stop offset="1" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(256 256) scale(1.08) translate(-256 -274)">
+    <path d="M146 374 L230 138 H282 L366 374 H308 L291 324 H221 L204 374 Z" fill="url(#axo-mark)" />
+    <path d="M236 300 L256 242 L276 300 Z" fill="#09090B" fill-opacity="0.88" />
+    <path d="M150 404 L362 404" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="12" stroke-linecap="round" />
+  </g>
+</svg>
