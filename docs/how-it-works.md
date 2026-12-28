@@ -79,12 +79,21 @@ frame, renders Markdown, downloads a single file, or zips a whole project.
 
 ## Browser
 
-`axo-browser` drives a local headless Chromium over the DevTools protocol with a persistent
-profile in `.cache/browser-profile`. Frames come back as PNG data URLs from
+`axo-browser` drives a local browser engine over the DevTools protocol with a persistent profile
+in `workspace/.browser-profile`. The default engine is Obscura, a Rust renderer started as
+`obscura serve --stealth`: it hides the automation signals that get headless Chromium blocked and
+returns the same CDP surface, so a page loads, scrolls, and types exactly as before. When Obscura
+is missing the engine falls back to headless Chromium. Frames come back as PNG data URLs from
 `Page.captureScreenshot`; clicks, typing, keys, scrolling, and navigation are dispatched with
 `Input.*` and `Page.navigate`, so the viewport is genuinely interactive and the browser keeps its
-cookies between sessions. Set `AXO_CHROMIUM` when Chromium is not on `PATH`. "Use This Page in
-Chat" puts the page title and URL into the composer.
+cookies between sessions.
+
+Engine discovery order is `.build/obscura` (run `./scripts/fetch-obscura.sh`), then `AXO_OBSCURA`,
+then `obscura` on `PATH`; Chromium likewise uses `AXO_CHROMIUM` and then common binary names.
+`AXO_BROWSER_ENGINE=chromium` pins the fallback. The Windows installer ships Obscura beside the
+app, Android has no engine binary and the Browser tab says so instead of failing silently, and the
+badge in the Browser header names whichever engine drew the page. "Use This Page in Chat" puts
+the page title and URL into the composer.
 
 ## Goals
 

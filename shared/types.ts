@@ -177,6 +177,17 @@ export type BrowserSession = {
   height: number;
 };
 
+export type BrowserEngineStatus = {
+  /** Engine of the live session, `null` when nothing is open. */
+  engine: string | null;
+  /** Badge text, for example `Obscura Stealth`. */
+  label: string;
+  stealth: boolean;
+  /** Engines with a binary on this device. Empty on Android. */
+  available: { id: string; label: string }[];
+  profile: string;
+};
+
 export type BrowserText = {
   id: string;
   url: string;

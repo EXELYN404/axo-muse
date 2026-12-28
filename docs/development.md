@@ -4,8 +4,9 @@
 
 - Node.js 22.21 or newer
 - Rust 1.77 or newer (stable) with `cargo`
-- A Chromium or Chrome binary (`chromium`, `chromium-browser`, or `google-chrome` on `PATH`,
-  or set `AXO_CHROMIUM`) for the Browser tab
+- Obscura, the Browser tab's stealth engine: `./scripts/fetch-obscura.sh` drops it in
+  `.build/obscura` (gitignored). A Chromium binary (`chromium`, `chromium-browser`, or
+  `google-chrome` on `PATH`, or `AXO_CHROMIUM`) is the fallback when Obscura is absent
 - Tauri prerequisites only when building the native shells
 
 ## Ports
@@ -51,7 +52,7 @@ Everything lives under `.cache/` in the repository root unless `AXO_DATA` says o
 
 - `.cache/axo.db` — providers, models, keys (encrypted), usage, approvals, settings
 - `.cache/registry/registry.db` — the skill registry index
-- `.cache/browser-profile/` — the persistent browser profile
+- `workspace/.browser-profile/` — the persistent browser profile
 - `workspace/` — files Axo writes, grouped into projects
 
 Delete the directory to reset the engine. Conversations and goals live in the browser's

@@ -45,7 +45,11 @@ pub async fn health(State(state): State<AppState>) -> Json<Value> {
         },
         "skills": { "entries": entries, "indexed": entries > 0 },
         "browser": {
-            "engine": if state.browser.is_available() { "chromium" } else { "unavailable" },
+            "engine": state.browser.engine()
+                .or_else(|| state.browser.engines().first().copied())
+                .map(|kind| kind.id())
+                .unwrap_or("unavailable"),
+            "engines": state.browser.engines().iter().map(|kind| kind.id()).collect::<Vec<_>>(),
             "sessions": state.browser.active()
         },
         "workspace": { "root": state.workspace.root().display().to_string() }

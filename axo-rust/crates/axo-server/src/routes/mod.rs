@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voice/session", post(voice::session))
         .route("/api/voice/tts", post(voice::tts))
         .route("/api/voice/trigger-incoming", post(voice::trigger_incoming))
+        .route("/api/browser/status", get(browser::status))
         .route("/api/browser/open", post(browser::open))
         .route("/api/browser/interact", post(browser::interact))
         .route("/api/browser/frame", get(browser::frame))

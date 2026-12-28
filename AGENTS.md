@@ -21,7 +21,8 @@ documents, research, coding, slides, and spreadsheets, backed by a native Rust e
 
 - `src/` — React app: `App.tsx` shell, `pages/`, `components/`, `lib/`, `styles/`
 - `shared/types.ts` — the contract shared by the UI and the Rust engine
-- `axo-rust/crates/` — `axo-server`, `axo-agent`, `axo-skill-loader`, `axo-browser`,
+- `axo-rust/crates/` — `axo-server`, `axo-agent`, `axo-skill-loader`, `axo-browser` (Obscura
+  stealth engine first, headless Chromium as the fallback),
   `axo-workspace`, `axo-verifier`
 - `src-tauri/` — Tauri v2 shell, icons, bundle configuration
 - `tests/` — Vitest unit tests
@@ -77,7 +78,7 @@ cargo build --release --manifest-path axo-rust/Cargo.toml -p axo-server
 
 - Writes to the workspace are staged and require approval unless the person chose "Otomatis" in
   Settings. Never auto-retry a write; re-read state instead.
-- The browser runs locally with a persistent profile under `.cache/browser-profile`; never point
+- The browser runs locally with a persistent profile under `workspace/.browser-profile`; never point
   it at internal hosts, and never upload profile data.
 - Model keys are encrypted at rest in the local SQLite database and are sent only to the
   provider they belong to.

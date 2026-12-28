@@ -22,6 +22,15 @@ pub fn spawn(app: &AppHandle) -> Result<(), String> {
         .app_data_dir()
         .map_err(|error| format!("app data directory is unavailable: {error}"))?
         .join("engine");
+    // The Browser tab launches Obscura from the bundle on desktop; Android has
+    // no such binary and the engine falls back on its own.
+    if let Ok(resources) = app.path().resource_dir() {
+        let file = if cfg!(windows) { "obscura.exe" } else { "obscura" };
+        let bundled = resources.join("obscura").join(file);
+        if bundled.exists() {
+            std::env::set_var("AXO_OBSCURA", &bundled);
+        }
+    }
     std::thread::Builder::new()
         .name("axo-engine".into())
         .spawn(move || {

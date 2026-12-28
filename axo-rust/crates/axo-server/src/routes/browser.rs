@@ -16,13 +16,31 @@ pub struct OpenBody {
     pub url: String,
 }
 
+/// Which engine renders the Browser tab, for its badge.
+pub async fn status(State(state): State<AppState>) -> Json<Value> {
+    let available = state.browser.engines();
+    let live = state.browser.engine();
+    Json(json!({
+        "engine": live.map(|kind| kind.id()),
+        "label": live.or(available.first().copied())
+            .map(|kind| kind.label())
+            .unwrap_or("Unavailable"),
+        "stealth": available.contains(&axo_browser::EngineKind::ObscuraStealth),
+        "available": available
+            .iter()
+            .map(|kind| json!({ "id": kind.id(), "label": kind.label() }))
+            .collect::<Vec<_>>(),
+        "profile": state.browser.profile().display().to_string(),
+    }))
+}
+
 pub async fn open(
     State(state): State<AppState>,
     Json(body): Json<OpenBody>,
 ) -> Result<Json<Value>, ApiError> {
     if !state.browser.is_available() {
         return Err(ApiError::internal(
-            "no Chromium binary found; install chromium or set AXO_CHROMIUM",
+            "no browser engine on this device: add Obscura to .build/obscura or install Chromium",
         ));
     }
     let url = if body.url.trim().is_empty() {

@@ -136,6 +136,23 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # Obscura is the Browser tab's stealth engine. It ships beside the app so
+      # a fresh install browses without Chrome on the machine.
+      - name: Bundle the Obscura engine
+        shell: pwsh
+        run: |
+          $url = "https://github.com/h4ckf0r0day/obscura/releases/download/v0.3.0/obscura-x86_64-windows-stealth.zip"
+          New-Item -ItemType Directory -Force .build/obscura | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile $env:RUNNER_TEMP\obscura.zip
+          Expand-Archive -Path $env:RUNNER_TEMP\obscura.zip -DestinationPath .build/obscura -Force
+          Get-ChildItem .build/obscura -Recurse | Select-Object -First 20 FullName
+          if (-not (Test-Path .build/obscura/obscura.exe)) {
+            $found = Get-ChildItem .build/obscura -Filter obscura.exe -Recurse | Select-Object -First 1
+            if (-not $found) { throw "obscura.exe missing from the archive" }
+            Copy-Item $found.Directory.FullName\* .build/obscura -Force
+          }
+          .build/obscura/obscura.exe --version
+
       - name: Build NSIS installer, MSI package, and axo.exe
         run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi
 

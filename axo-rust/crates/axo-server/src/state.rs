@@ -33,11 +33,16 @@ impl AppState {
         let entries = skills.count();
         let billing = Arc::new(Billing::open(&data_dir.join("subscription.db"))?);
         let updater = Arc::new(Updater::new(workspace.root().join(".updates")));
+        let browser = Arc::new(BrowserManager::with_search(
+            &data_dir,
+            workspace.root().join(".browser-profile"),
+            &[],
+        ));
         Ok(Self {
             engine: Arc::new(Engine::new(db)),
             skills,
             workspace,
-            browser: Arc::new(BrowserManager::new(&data_dir)),
+            browser,
             billing,
             updater,
             data_dir,

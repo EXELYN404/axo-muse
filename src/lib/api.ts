@@ -1,5 +1,6 @@
 import type {
   ActiveWeb,
+  BrowserEngineStatus,
   BrowserSession,
   BrowserText,
   EngineStatus,
@@ -108,6 +109,7 @@ export const api = {
     engineUrl(`/api/files/download?path=${encodeURIComponent(path)}`),
   zipUrl: (name: string) =>
     engineUrl(`/api/files/zip?project=${encodeURIComponent(name)}`),
+  browserStatus: () => request<BrowserEngineStatus>("/api/browser/status"),
   browserOpen: (url: string) =>
     request<BrowserSession>("/api/browser/open", post({ url })),
   browserFrame: (id: string, width: number, height: number) =>

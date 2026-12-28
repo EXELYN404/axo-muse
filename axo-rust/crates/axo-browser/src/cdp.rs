@@ -15,7 +15,9 @@ type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
 pub struct Cdp {
     outbound: mpsc::UnboundedSender<String>,
     pending: Pending,
-    next_id: AtomicU64,
+    next_id: Arc<AtomicU64>,
+    /// Set once `Target.attachToTarget` bound this client to a page.
+    session: Option<String>,
 }
 
 impl Cdp {
@@ -57,15 +59,30 @@ impl Cdp {
         Ok(Self {
             outbound,
             pending,
-            next_id: AtomicU64::new(1),
+            next_id: Arc::new(AtomicU64::new(1)),
+            session: None,
         })
+    }
+
+    /// A handle onto one attached page; it shares the socket of its parent.
+    pub fn attach(&self, session: &str) -> Self {
+        Self {
+            outbound: self.outbound.clone(),
+            pending: Arc::clone(&self.pending),
+            next_id: Arc::clone(&self.next_id),
+            session: Some(session.to_string()),
+        }
     }
 
     pub async fn call(&self, method: &str, params: Value) -> Result<Value> {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (sender, receiver) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, sender);
-        let payload = json!({ "id": id, "method": method, "params": params }).to_string();
+        let mut message = json!({ "id": id, "method": method, "params": params });
+        if let Some(session) = &self.session {
+            message["sessionId"] = json!(session);
+        }
+        let payload = message.to_string();
         self.outbound
             .send(payload)
             .map_err(|_| anyhow::anyhow!("the browser connection is closed"))?;

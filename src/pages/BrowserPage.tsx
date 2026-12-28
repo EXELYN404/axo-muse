@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BrowserSession } from "../../shared/types";
+import type { BrowserEngineStatus, BrowserSession } from "../../shared/types";
 import { api } from "../lib/api";
 import { isUnreachable, normalizeAddress } from "../lib/browser";
 
@@ -22,8 +22,24 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
   const [error, setError] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [using, setUsing] = useState(false);
+  const [engine, setEngine] = useState<BrowserEngineStatus | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const typed = useRef("https://example.com");
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .browserStatus()
+      .then((status) => {
+        if (alive) setEngine(status);
+      })
+      .catch(() => {
+        // The badge is decoration; an unreachable engine shows its own error.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const refresh = useCallback(async (id: string) => {
     try {
@@ -180,6 +196,19 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
           <h1>Browser</h1>
           <p>Browse the web with Axo.</p>
         </div>
+        <span
+          className="axo-engine-badge"
+          data-engine={engine?.engine ?? (engine ? "none" : "unknown")}
+          data-stealth={engine?.stealth ? "true" : "false"}
+          title={
+            engine
+              ? `Profile: ${engine.profile}`
+              : "Asking the engine which renderer it uses"
+          }
+        >
+          <Lock size={12} strokeWidth={2.2} />
+          Engine: {engine ? engine.label : "…"}
+        </span>
       </div>
 
       <div className="axo-browser-bar">
