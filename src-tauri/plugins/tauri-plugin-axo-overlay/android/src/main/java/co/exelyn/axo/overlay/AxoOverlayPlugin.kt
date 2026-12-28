@@ -14,10 +14,16 @@ import app.tauri.plugin.Plugin
 // axoPresence, axoProgress and axoState mirror the web bridge names.
 @TauriPlugin
 class AxoOverlayPlugin(private val activity: Activity) : Plugin(activity) {
+    // Presence updates arrive with every stream step, so the permission screen is
+    // opened at most once per enable cycle instead of on each update.
+    private var askedForOverlay = false
+
     @Command
     fun axoPresence(invoke: Invoke) {
         val args = invoke.parseArgs(PresenceArgs::class.java)
-        if (args.enabled && !Settings.canDrawOverlays(activity)) {
+        if (!args.enabled) askedForOverlay = false
+        if (args.enabled && !Settings.canDrawOverlays(activity) && !askedForOverlay) {
+            askedForOverlay = true
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:${activity.packageName}"),
