@@ -15,9 +15,11 @@ use crate::AppState;
 
 pub async fn projects(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let projects = state.workspace.projects()?;
+    let files = state.workspace.root_files()?;
     Ok(Json(json!({
         "root": state.workspace.root().display().to_string(),
-        "projects": projects
+        "projects": projects,
+        "files": files
     })))
 }
 

@@ -107,6 +107,38 @@ impl Workspace {
         Ok(projects)
     }
 
+    /// Files Axo writes without a folder, such as a one-off report.
+    pub fn root_files(&self) -> Result<Vec<FileEntry>> {
+        self.ensure()?;
+        let mut files = Vec::new();
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let metadata = entry.metadata()?;
+            if metadata.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as u64)
+                .unwrap_or(0);
+            files.push(FileEntry {
+                path: name.clone(),
+                name,
+                size: metadata.len(),
+                kind: kind_of(&entry.path()),
+                modified,
+            });
+        }
+        files.sort_by(|a, b| b.modified.cmp(&a.modified));
+        Ok(files)
+    }
+
     pub fn project(&self, name: &str) -> Result<Project> {
         let dir = self.safe_path(name)?;
         if !dir.is_dir() {

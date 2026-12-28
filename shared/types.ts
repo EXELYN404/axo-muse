@@ -184,6 +184,7 @@ export type Project = {
 export type ProjectsResponse = {
   root: string;
   projects: Project[];
+  files: ProjectFile[];
 };
 
 export type BrowserSession = {
