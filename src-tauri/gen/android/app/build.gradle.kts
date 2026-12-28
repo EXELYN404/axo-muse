@@ -59,6 +59,14 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // Compress the native Rust library inside the APK. Without this the
+            // 17 MB libaxo_lib.so is stored uncompressed and dominates the
+            // download size; compressing it cuts the APK roughly in half.
+            packaging {
+                jniLibs {
+                    useLegacyPackaging = true
+                }
+            }
             optimization {
                enable = true
             }
