@@ -81,7 +81,7 @@ function initialPhase(): CallState {
 export function CallPreview() {
   const [state, setState] = useState<CallState>(initialPhase);
   const [level, setLevel] = useState(0.2);
-  const [open, setOpen] = useState(() => queryValue("dock") === "1");
+  const [open, setOpen] = useState(() => queryValue("dock") !== "0");
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     queryValue("theme") === "light" ? "light" : "dark",
   );
