@@ -67,6 +67,15 @@ export function GoalsGlyph(props: IconProps) {
   );
 }
 
+export function TerminalGlyph(props: IconProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M4 7l4 5-4 5" />
+      <path d="M11 17h9" />
+    </Glyph>
+  );
+}
+
 export function SettingsGlyph(props: IconProps) {
   return (
     <Glyph {...props}>

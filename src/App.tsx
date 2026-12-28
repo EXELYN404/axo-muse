@@ -38,6 +38,9 @@ const ProjectsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const TerminalPage = lazy(() =>
+  import("./pages/TerminalPage").then((m) => ({ default: m.TerminalPage })),
+);
 
 function readRoute(): TabId {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -352,6 +355,7 @@ export default function App() {
             {tab === "projects" ? <ProjectsPage /> : null}
             {tab === "browser" ? <BrowserPage onUseInChat={useInChat} /> : null}
             {tab === "goals" ? <GoalsPage onCall={call.incoming} /> : null}
+            {tab === "terminal" ? <TerminalPage /> : null}
             {tab === "settings" ? (
               <SettingsPage
                 settings={settings}

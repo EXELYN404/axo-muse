@@ -335,3 +335,47 @@ pub fn data_url(path: &str) -> Option<String> {
         B64.encode(bytes)
     ))
 }
+
+#[derive(Debug, Deserialize)]
+pub struct TemplateBody {
+    pub name: String,
+    #[serde(default = "default_template")]
+    pub template: String,
+}
+
+fn default_template() -> String {
+    "web".to_string()
+}
+
+pub async fn create_template(
+    State(state): State<AppState>,
+    Json(body): Json<TemplateBody>,
+) -> Result<Json<Value>, ApiError> {
+    let name = body.name.trim();
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.') {
+        return Err(ApiError::bad_request("invalid project name".to_string()));
+    }
+    let files: &[(&str, &str)] = match body.template.as_str() {
+        "python" => &[
+            ("main.py", "def main():\n    print(\"Hello from Axo\")\n\nif __name__ == \"__main__\":\n    main()\n"),
+            ("README.md", "# Python project\n\nRun `main.py`.\n"),
+        ],
+        "docs" => &[
+            ("README.md", "# Document\n\nWrite here.\n"),
+            ("notes.md", "## Notes\n\n- \n"),
+        ],
+        _ => &[
+            ("index.html", "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>Axo</title></head><body><h1>Hello</h1></body></html>\n"),
+            ("main.js", "console.log(\"Hello from Axo\");\n"),
+            ("README.md", "# Web project\n\nOpen index.html.\n"),
+        ],
+    };
+    for (path, content) in files {
+        let relative = format!("{name}/{path}");
+        state
+            .workspace
+            .write(&relative, content)
+            .map_err(|error| ApiError::internal(format!("{error:#}")))?;
+    }
+    Ok(Json(json!({ "name": name, "template": body.template, "files": files.len() })))
+}

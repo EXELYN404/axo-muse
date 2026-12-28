@@ -5,9 +5,10 @@ import {
   GoalsGlyph,
   ProjectsGlyph,
   SettingsGlyph,
+  TerminalGlyph,
 } from "../TabIcons";
 
-export type TabId = "chat" | "projects" | "browser" | "goals" | "settings";
+export type TabId = "chat" | "projects" | "browser" | "goals" | "terminal" | "settings";
 
 export const TABS: Array<{
   id: TabId;
@@ -18,6 +19,7 @@ export const TABS: Array<{
   { id: "projects", label: "Projects", icon: ProjectsGlyph },
   { id: "browser", label: "Browser", icon: BrowserGlyph },
   { id: "goals", label: "Goals", icon: GoalsGlyph },
+  { id: "terminal", label: "Terminal", icon: TerminalGlyph },
   { id: "settings", label: "Settings", icon: SettingsGlyph },
 ];
 

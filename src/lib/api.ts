@@ -112,7 +112,17 @@ export const api = {
       `/api/skills?q=${encodeURIComponent(query)}&limit=${limit}`,
     ),
   projects: () => request<ProjectsResponse>("/api/projects"),
+  createTemplate: (name: string, template: string) =>
+    request<{ name: string; template: string; files: number }>(
+      "/api/projects/template",
+      post({ name, template }),
+    ),
   runRuntime: () => request<RunRuntime>("/api/run/runtime"),
+  terminalExec: (command: string, cwd?: string) =>
+    request<{ exitCode: number | null; stdout: string; stderr: string }>(
+      "/api/terminal/exec",
+      post({ command, cwd }),
+    ),
   runPrepare: (project: string) =>
     request<RunSnapshot>("/api/run/prepare", post({ project })),
   runNative: (run_id: string, entry: string) =>

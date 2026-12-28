@@ -1,6 +1,8 @@
 //! Local run endpoints: snapshot with a directory lock, native Python/Bun jobs,
 //! polling, stop, and save/discard finalization.
 
+use std::process::Command;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -103,4 +105,30 @@ pub async fn finalize(
             }
         })?;
     Ok(Json(json!(result)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TerminalBody {
+    pub command: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+}
+
+pub async fn terminal(
+    Json(body): Json<TerminalBody>,
+) -> Result<Json<Value>, ApiError> {
+    if body.command.trim().is_empty() {
+        return Err(ApiError::bad_request("command is required".to_string()));
+    }
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(&body.command);
+    if let Some(cwd) = &body.cwd {
+        cmd.current_dir(cwd);
+    }
+    let output = cmd.output().map_err(|e| ApiError::internal(e.to_string()))?;
+    Ok(Json(json!({
+        "exitCode": output.status.code(),
+        "stdout": String::from_utf8_lossy(&output.stdout),
+        "stderr": String::from_utf8_lossy(&output.stderr),
+    })))
 }

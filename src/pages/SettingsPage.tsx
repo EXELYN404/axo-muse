@@ -7,8 +7,13 @@ import {
   Moon,
   Play,
   Plus,
+  Settings as SettingsIcon,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
   Trash2,
+  UserCircle2,
+  Volume2,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -81,6 +86,17 @@ export function SettingsPage({
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [checkingVoice, setCheckingVoice] = useState(false);
+  const [engineOpen, setEngineOpen] = useState(false);
+  type SavedSkill = { name: string; content: string };
+  const [skills, setSkills] = useState<SavedSkill[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("axo.savedSkills") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [skillName, setSkillName] = useState("");
+  const [skillContent, setSkillContent] = useState("");
   const language = resolveLanguage(settings.language);
   const ui = uiCopy(language);
 
@@ -110,6 +126,14 @@ export function SettingsPage({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("axo.savedSkills", JSON.stringify(skills));
+    } catch {
+      /* ignore */
+    }
+  }, [skills]);
 
   useEffect(() => {
     if (!focusPlan) return;
@@ -178,7 +202,6 @@ export function SettingsPage({
       await audio.play();
       setVoiceNote(ui.testVoice);
     } catch (caught) {
-      // Offline: use the device voice so the test still says something.
       const bridge = (window as unknown as { AxoTts?: { speak(text: string): void } }).AxoTts;
       if (bridge?.speak) {
         bridge.speak(ui.voiceTestLine);
@@ -213,7 +236,10 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{authCopy(language).account}</p>
+        <div className="axo-section-head">
+          <UserCircle2 size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{authCopy(language).account}</p>
+        </div>
         <AccountCard
           user={account}
           devices={devices}
@@ -224,7 +250,10 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">Axo Pass</p>
+        <div className="axo-section-head">
+          <Sparkles size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">Axo Pass</p>
+        </div>
         <PlanCard
           status={subscription}
           language={language}
@@ -234,7 +263,10 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.appearance}</p>
+        <div className="axo-section-head">
+          <Moon size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.appearance}</p>
+        </div>
         <div className="axo-card axo-settings-card">
           <div className="axo-segmented" role="radiogroup" aria-label={ui.appearance}>
             <button
@@ -276,29 +308,33 @@ export function SettingsPage({
               </button>
             ))}
           </div>
-          <div className="axo-voice-switches axo-mascot-motion">
-            <label>
-              <input
-                type="checkbox"
-                checked={settings.mascotMotion}
-                onChange={(event) => onChange({ mascotMotion: event.target.checked })}
-              />
-              <span>
-                <strong>{ui.mascotAnimation}</strong>
-                <small>{ui.mascotAnimationHint}</small>
-              </span>
-            </label>
-          </div>
+          <label className="axo-settings-toggle">
+            <input
+              type="checkbox"
+              checked={settings.mascotMotion}
+              onChange={(event) => onChange({ mascotMotion: event.target.checked })}
+            />
+            <span>
+              <strong>{ui.mascotAnimation}</strong>
+              <small>{ui.mascotAnimationHint}</small>
+            </span>
+          </label>
         </div>
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.memoryKicker}</p>
+        <div className="axo-section-head">
+          <SlidersHorizontal size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.memoryKicker}</p>
+        </div>
         <MemoryVault language={language} />
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.executionKicker}</p>
+        <div className="axo-section-head">
+          <Zap size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.executionKicker}</p>
+        </div>
         <div className="axo-card axo-settings-card">
           <div className="axo-segmented axo-segmented-3" role="radiogroup" aria-label={ui.executionKicker}>
             {EXECUTION.map((id) => (
@@ -322,7 +358,10 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.engineKicker}</p>
+        <div className="axo-section-head">
+          <Layers size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.engineKicker}</p>
+        </div>
         <div className="axo-engine-choices">
           <button
             type="button"
@@ -397,83 +436,104 @@ export function SettingsPage({
             ))}
           </div>
 
-          <ul className="axo-provider-list">
-            {(status?.providers ?? []).slice(0, 6).map((provider) => (
-              <li key={provider.id}>
-                <span className="axo-provider-dot" data-status={provider.status} />
-                <div>
-                  <strong>{provider.label}</strong>
-                  <small>
-                    {provider.models} {ui.models} ·{" "}
-                    {provider.keyless ? "keyless" : `${provider.keys} keys`}
-                  </small>
-                </div>
-                <span className="axo-provider-state">{provider.status.replace("-", " ")}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="axo-key-form">
-            <span className="axo-key-form-icon">
-              <KeyRound size={15} strokeWidth={1.9} />
-            </span>
-            <Select
-              value={platform}
-              options={PLATFORMS}
-              onChange={setPlatform}
-              ariaLabel={ui.provider}
-              className="axo-key-select"
+          <button
+            type="button"
+            className="axo-disclosure"
+            onClick={() => setEngineOpen((open) => !open)}
+            aria-expanded={engineOpen}
+          >
+            <span>{engineOpen ? "Hide provider details" : "Show provider details"}</span>
+            <ChevronRight
+              size={14}
+              strokeWidth={1.9}
+              style={{ transform: engineOpen ? "rotate(90deg)" : "none", transition: "transform 160ms ease" }}
             />
-            <input
-              value={secret}
-              type="password"
-              placeholder={ui.pasteKey}
-              aria-label={ui.pasteKey}
-              autoComplete="off"
-              onChange={(event) => setSecret(event.target.value)}
-            />
-            <button
-              type="button"
-              className="axo-send"
-              aria-label={ui.addKey}
-              disabled={busy || !secret.trim()}
-              onClick={() => void addKey()}
-            >
-              <Plus size={16} strokeWidth={2.2} />
-            </button>
-          </div>
+          </button>
 
-          {keys.length ? (
-            <ul className="axo-key-list">
-              {keys.map((key) => (
-                <li key={key.id}>
-                  <KeyRound size={13} strokeWidth={1.8} />
-                  <strong>{key.platform}</strong>
-                  <span>{key.label || `key ${key.id}`}</span>
-                  <button
-                    type="button"
-                    className="axo-icon-btn"
-                    aria-label={`Remove ${key.platform} key`}
-                    onClick={async () => {
-                      await api.removeKey(key.id).catch(() => undefined);
-                      await load();
-                    }}
-                  >
-                    <Trash2 size={13} strokeWidth={1.8} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="axo-settings-hint">{ui.keysEncrypted}</p>
-          )}
+          {engineOpen ? (
+            <>
+              <ul className="axo-provider-list">
+                {(status?.providers ?? []).slice(0, 8).map((provider) => (
+                  <li key={provider.id}>
+                    <span className="axo-provider-dot" data-status={provider.status} />
+                    <div>
+                      <strong>{provider.label}</strong>
+                      <small>
+                        {provider.models} {ui.models} ·{" "}
+                        {provider.keyless ? "keyless" : `${provider.keys} keys`}
+                      </small>
+                    </div>
+                    <span className="axo-provider-state">{provider.status.replace("-", " ")}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="axo-key-form">
+                <span className="axo-key-form-icon">
+                  <KeyRound size={15} strokeWidth={1.9} />
+                </span>
+                <Select
+                  value={platform}
+                  options={PLATFORMS}
+                  onChange={setPlatform}
+                  ariaLabel={ui.provider}
+                  className="axo-key-select"
+                />
+                <input
+                  value={secret}
+                  type="password"
+                  placeholder={ui.pasteKey}
+                  aria-label={ui.pasteKey}
+                  autoComplete="off"
+                  onChange={(event) => setSecret(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="axo-send"
+                  aria-label={ui.addKey}
+                  disabled={busy || !secret.trim()}
+                  onClick={() => void addKey()}
+                >
+                  <Plus size={16} strokeWidth={2.2} />
+                </button>
+              </div>
+
+              {keys.length ? (
+                <ul className="axo-key-list">
+                  {keys.map((key) => (
+                    <li key={key.id}>
+                      <KeyRound size={13} strokeWidth={1.8} />
+                      <strong>{key.platform}</strong>
+                      <span>{key.label || `key ${key.id}`}</span>
+                      <button
+                        type="button"
+                        className="axo-icon-btn"
+                        aria-label={`Remove ${key.platform} key`}
+                        onClick={async () => {
+                          await api.removeKey(key.id).catch(() => undefined);
+                          await load();
+                        }}
+                      >
+                        <Trash2 size={13} strokeWidth={1.8} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="axo-settings-hint">{ui.keysEncrypted}</p>
+              )}
+            </>
+          ) : null}
 
           {error ? <p className="axo-settings-error">{error}</p> : null}
         </div>
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.voiceKicker}</p>
+        <div className="axo-section-head">
+          <Volume2 size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.voiceKicker}</p>
+        </div>
         <div className="axo-card axo-settings-card axo-voice-block">
           <div className="axo-voice-row">
             <label className="axo-voice-label">{ui.voiceLabel}</label>
@@ -579,12 +639,78 @@ export function SettingsPage({
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.updatesKicker}</p>
+        <div className="axo-section-head">
+          <Layers size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">Saved skills (local)</p>
+        </div>
+        <div className="axo-card axo-settings-card">
+          <div className="axo-key-form">
+            <input
+              value={skillName}
+              placeholder="skill name"
+              aria-label="skill name"
+              onChange={(e) => setSkillName(e.target.value)}
+            />
+            <button
+              type="button"
+              className="axo-send"
+              aria-label="Add skill"
+              disabled={!skillName.trim() || !skillContent.trim()}
+              onClick={() => {
+                setSkills((prev) => [
+                  ...prev.filter((s) => s.name !== skillName.trim()),
+                  { name: skillName.trim(), content: skillContent.trim() },
+                ]);
+                setSkillName("");
+                setSkillContent("");
+              }}
+            >
+              <Plus size={16} strokeWidth={2.2} />
+            </button>
+          </div>
+          <textarea
+            className="axo-input"
+            rows={3}
+            placeholder="skill instructions…"
+            value={skillContent}
+            onChange={(e) => setSkillContent(e.target.value)}
+          />
+          {skills.length ? (
+            <ul className="axo-key-list">
+              {skills.map((s) => (
+                <li key={s.name}>
+                  <strong>{s.name}</strong>
+                  <span>{s.content.slice(0, 60)}</span>
+                  <button
+                    type="button"
+                    className="axo-icon-btn"
+                    aria-label={`Remove ${s.name}`}
+                    onClick={() => setSkills((prev) => prev.filter((x) => x.name !== s.name))}
+                  >
+                    <Trash2 size={13} strokeWidth={1.8} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="axo-settings-hint">No saved skills yet.</p>
+          )}
+        </div>
+      </div>
+
+      <div className="axo-section">
+        <div className="axo-section-head">
+          <SettingsIcon size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.updatesKicker}</p>
+        </div>
         <UpdateCard tier={subscription?.tier ?? "free"} language={language} />
       </div>
 
       <div className="axo-section">
-        <p className="axo-kicker">{ui.aboutKicker}</p>
+        <div className="axo-section-head">
+          <SettingsIcon size={16} strokeWidth={1.8} />
+          <p className="axo-kicker">{ui.aboutKicker}</p>
+        </div>
         <button type="button" className="axo-card axo-settings-link" onClick={onOpenAbout}>
           <span>
             <strong>{ui.aboutLine}</strong>

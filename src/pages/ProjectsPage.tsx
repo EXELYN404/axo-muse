@@ -1,4 +1,4 @@
-import { Download, FileArchive, FolderClosed, Play, RefreshCw } from "lucide-react";
+import { Download, FileArchive, FolderClosed, Play, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectFile } from "../../shared/types";
 import { Markdown } from "../components/Markdown";
@@ -240,6 +240,22 @@ export function ProjectsPage() {
           onClick={() => void load()}
         >
           <RefreshCw size={16} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          className="axo-icon-btn"
+          aria-label="New project from template"
+          onClick={() => {
+            const name = window.prompt("Project name:");
+            if (!name) return;
+            const template = window.prompt("Template (web/python/docs):", "web") || "web";
+            void api
+              .createTemplate(name.trim(), template.trim())
+              .then(() => load())
+              .catch((err) => alert((err as Error).message));
+          }}
+        >
+          <Plus size={16} strokeWidth={1.8} />
         </button>
       </div>
 

@@ -1,6 +1,7 @@
 import { MarkdownTextPrimitive, type CodeHeaderProps, type SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
 import "katex/dist/katex.min.css";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Play, Square } from "lucide-react";
+import { runInBrowser } from "../lib/runner";
 import {
   useEffect,
   useMemo,
@@ -101,27 +102,86 @@ async function copyText(text: string) {
   }
 }
 
+function runnableEngine(language: string): "quickjs" | "pyodide" | null {
+  const key = language.trim().toLowerCase().split(/\s+/)[0] ?? "";
+  if (key === "js" || key === "javascript" || key === "ts" || key === "typescript") return "quickjs";
+  if (key === "py" || key === "python") return "pyodide";
+  return null;
+}
+
 function AxoCodeHeader({ language, code }: CodeHeaderProps) {
   const [copied, setCopied] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [output, setOutput] = useState<string>("");
+  const [exitCode, setExitCode] = useState<number | null>(null);
+  const [phase, setPhase] = useState<string>("");
+  const engine = runnableEngine(language ?? "");
+
+  async function run() {
+    if (!engine) return;
+    setRunning(true);
+    setOutput("");
+    setExitCode(null);
+    setPhase("starting");
+    const entry = engine === "pyodide" ? "main.py" : "main.js";
+    const files = [{ path: entry, content: code.replace(/\n$/, "") }];
+    try {
+      const result = await runInBrowser(engine, files, entry, {
+        sink: (stream, text) => setOutput((prev) => prev + (stream === "stderr" ? `[stderr] ${text}` : text)),
+        onPhase: (p) => setPhase(p),
+        timeoutMs: 30000,
+      });
+      setExitCode(result.exitCode);
+      if (result.terminated === "timeout") setOutput((prev) => prev + "\n[timeout]");
+      if (result.terminated === "stopped") setOutput((prev) => prev + "\n[stopped]");
+    } catch (err) {
+      setOutput((prev) => prev + `\n[error] ${(err as Error).message}`);
+    } finally {
+      setRunning(false);
+      setPhase("");
+    }
+  }
 
   return (
-    <div className="axo-code-head">
-      <span className="axo-code-lang">{languageLabel(language ?? "")}</span>
-      <button
-        type="button"
-        className="axo-code-copy"
-        aria-label="Copy code"
-        data-copied={copied}
-        onClick={async () => {
-          if (await copyText(code.replace(/\n$/, ""))) {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          }
-        }}
-      >
-        {copied ? <Check size={13} strokeWidth={2.4} /> : <Copy size={13} strokeWidth={1.9} />}
-        <span>{copied ? "Copied!" : "Copy"}</span>
-      </button>
+    <div className="axo-code-head-wrap">
+      <div className="axo-code-head">
+        <span className="axo-code-lang">{languageLabel(language ?? "")}</span>
+        <div className="axo-code-actions">
+          {engine && (
+            <button
+              type="button"
+              className="axo-code-run"
+              aria-label="Run code"
+              disabled={running}
+              onClick={() => void run()}
+            >
+              {running ? <Square size={13} strokeWidth={2.4} /> : <Play size={13} strokeWidth={2.4} />}
+              <span>{running ? (phase || "Running…") : "Run"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="axo-code-copy"
+            aria-label="Copy code"
+            data-copied={copied}
+            onClick={async () => {
+              if (await copyText(code.replace(/\n$/, ""))) {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1600);
+              }
+            }}
+          >
+            {copied ? <Check size={13} strokeWidth={2.4} /> : <Copy size={13} strokeWidth={1.9} />}
+            <span>{copied ? "Copied!" : "Copy"}</span>
+          </button>
+        </div>
+      </div>
+      {(running || output) && (
+        <pre className="axo-code-output">
+          {output || "(no output)"}
+          {exitCode !== null && `\n[exit ${exitCode}]`}
+        </pre>
+      )}
     </div>
   );
 }

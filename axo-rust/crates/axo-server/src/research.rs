@@ -4,6 +4,10 @@
 //! answers with invented sources. This module runs a real headless session, asks
 //! DuckDuckGo for the query, opens the first usable results, and hands their text
 //! to the model as the only permitted facts.
+//!
+//! On devices without a browser (Android ships none) it falls back to a plain
+//! HTTP lookup against the Wikipedia search API, which is free, keyless and
+//! returns current, citable articles.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -38,14 +42,23 @@ pub async fn gather(query: &str, search_paths: &[PathBuf]) -> Vec<Source> {
 }
 
 async fn gather_inner(query: &str, search_paths: &[PathBuf]) -> Vec<Source> {
+    // Try the real browser first (desktop/CI with Chromium or Obscura).
+    let browser_sources = browser_gather(query, search_paths).await;
+    if !browser_sources.is_empty() {
+        return browser_sources;
+    }
+    // No browser (or it found nothing): fall back to a keyless HTTP search so
+    // research still returns current, citable facts on every platform.
+    http_sources(query).await
+}
+
+async fn browser_gather(query: &str, search_paths: &[PathBuf]) -> Vec<Source> {
     let profile = research_profile();
     let typed = explicit_urls(query);
     let start = typed
         .first()
         .cloned()
         .unwrap_or_else(|| search_endpoint(query));
-    // The first page is loaded at launch: navigating a freshly started browser
-    // resolves before the first document paints and yields an empty page.
     let session = match BrowserSession::launch_with(
         &profile,
         &start,
@@ -80,6 +93,102 @@ async fn gather_inner(query: &str, search_paths: &[PathBuf]) -> Vec<Source> {
     sources
 }
 
+/// Keyless HTTP search fallback. Uses the Wikipedia opensearch + extracts API,
+/// which needs no API key and returns current, citable article text.
+async fn http_sources(query: &str) -> Vec<Source> {
+    let client = match reqwest::Client::builder()
+        .user_agent("Axo/0.1 (+https://github.com/EXELYN404/axo-muse)")
+        .timeout(Duration::from_secs(20))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            tracing::warn!(%error, "research http client failed");
+            return Vec::new();
+        }
+    };
+
+    let mut sources = Vec::new();
+    for lang in ["id", "en"] {
+        if sources.len() >= MAX_PAGES {
+            break;
+        }
+        let titles = opensearch(&client, query, lang).await;
+        for title in titles {
+            if sources.len() >= MAX_PAGES {
+                break;
+            }
+            if let Some(source) = wikipedia_extract(&client, &title, lang).await {
+                sources.push(source);
+            }
+        }
+    }
+    sources
+}
+
+async fn opensearch(client: &reqwest::Client, query: &str, lang: &str) -> Vec<String> {
+    let url = format!(
+        "https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={}&srlimit=3&format=json",
+        urlencode(query)
+    );
+    let response = match client.get(&url).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            tracing::warn!(%error, "research search failed");
+            return Vec::new();
+        }
+    };
+    let body: serde_json::Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(%error, "research search parse failed");
+            return Vec::new();
+        }
+    };
+    body.get("query")
+        .and_then(|q| q.get("search"))
+        .and_then(|value| value.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("title").and_then(|t| t.as_str()).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn wikipedia_extract(client: &reqwest::Client, title: &str, lang: &str) -> Option<Source> {
+    let url = format!(
+        "https://{lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=0&titles={}&format=json",
+        urlencode(title)
+    );
+    let response = client.get(&url).send().await.ok()?;
+    let body: serde_json::Value = response.json().await.ok()?;
+    let pages = body.get("query")?.get("pages")?.as_object()?;
+    let page = pages.values().next()?;
+    let pageid = page.get("pageid")?.as_i64()?;
+    if pageid < 0 {
+        return None;
+    }
+    let text = page.get("extract")?.as_str()?.trim().to_string();
+    if text.len() < 200 {
+        return None;
+    }
+    let article_url = format!(
+        "https://{lang}.wikipedia.org/wiki/{}",
+        urlencode(title).replace('+', "_")
+    );
+    Some(Source {
+        url: article_url,
+        title: page
+            .get("title")
+            .and_then(|value| value.as_str())
+            .unwrap_or(title)
+            .to_string(),
+        text: text.chars().take(MAX_CHARS_PER_PAGE).collect(),
+    })
+}
+
 /// A throwaway profile: research must not disturb the Browser tab's session.
 fn research_profile() -> PathBuf {
     let base = std::env::var("AXO_CACHE_DIR")
@@ -106,8 +215,6 @@ fn search_endpoint(query: &str) -> String {
 
 /// Reads the result anchors of the search page the session was launched on.
 async fn search(session: &BrowserSession) -> Vec<String> {
-    // The result list is filled in after the shell paints, so keep polling until
-    // a usable outbound link exists instead of stopping at the first anchor.
     let mut last = 0;
     for _ in 0..60 {
         let anchors = session.links("a[href]", 400).await.unwrap_or_default();
@@ -163,7 +270,6 @@ async fn read(session: &BrowserSession, url: &str) -> Option<Source> {
             return None;
         }
     };
-    // The document keeps painting after navigation resolves, so wait for prose.
     let mut text = String::new();
     for _ in 0..40 {
         text = session.text().await.unwrap_or_default();
@@ -174,7 +280,6 @@ async fn read(session: &BrowserSession, url: &str) -> Option<Source> {
     }
     let trimmed = text.trim();
     tracing::info!(%url, chars = trimmed.len(), title = %state.title, "research page read");
-    // Cloudflare and friends answer with a challenge page; it holds no facts.
     if trimmed.len() < 400 || is_challenge(&state.title, trimmed) {
         tracing::info!(%url, "research page had no usable text");
         return None;
@@ -287,3 +392,4 @@ mod tests {
         assert_eq!(urlencode("raspberry pi 5 & price"), "raspberry+pi+5+%26+price");
     }
 }
+
