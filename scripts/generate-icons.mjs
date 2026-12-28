@@ -23,6 +23,33 @@ const plushBlush = await sharp(plush)
   .toBuffer();
 const blushData = `data:image/png;base64,${plushBlush.toString("base64")}`;
 
+// The plush body has no face of its own: the web UI draws the face with CSS on
+// top of it. Icons are static PNGs, so draw the same face (eyes, mouth, blush
+// cheeks) here over the plush, scaled from the 68px avatar design size.
+const faceSvg = (bx, by, size) => {
+  const X = (f) => (bx + f * size).toFixed(2);
+  const Y = (f) => (by + f * size).toFixed(2);
+  const S = (f) => (f * size).toFixed(2);
+  const fx = X(18 / 68), fy = Y(14 / 68), fw = S(33 / 68), fh = S(28 / 68);
+  const rx = (Number(fw) * 0.45).toFixed(2);
+  const eyeR = (Number(S(4 / 68)) / 2).toFixed(2);
+  return `
+  <defs>
+    <radialGradient id="axo-face-g" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#fff6ea"/>
+      <stop offset="1" stop-color="#ecd0b4"/>
+    </radialGradient>
+  </defs>
+  <rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="${rx}" fill="url(#axo-face-g)" stroke="#c7a98d" stroke-opacity="0.35" stroke-width="${S(0.6 / 68)}"/>
+  <ellipse cx="${X(22.5 / 68)}" cy="${Y(32.5 / 68)}" rx="${S(3.5 / 68)}" ry="${S(2.5 / 68)}" fill="#e7a38b" fill-opacity="0.48"/>
+  <ellipse cx="${X(46.5 / 68)}" cy="${Y(32.5 / 68)}" rx="${S(3.5 / 68)}" ry="${S(2.5 / 68)}" fill="#e7a38b" fill-opacity="0.48"/>
+  <circle cx="${X(25.5 / 68)}" cy="${Y(26.5 / 68)}" r="${eyeR}" fill="#1a130e"/>
+  <circle cx="${X(43.5 / 68)}" cy="${Y(26.5 / 68)}" r="${eyeR}" fill="#1a130e"/>
+  <circle cx="${X(24.8 / 68)}" cy="${Y(25.7 / 68)}" r="${S(0.8 / 68)}" fill="#ffffff" fill-opacity="0.7"/>
+  <circle cx="${X(42.8 / 68)}" cy="${Y(25.7 / 68)}" r="${S(0.8 / 68)}" fill="#ffffff" fill-opacity="0.7"/>
+  <path d="M ${X(30.5 / 68)} ${Y(29.7 / 68)} Q ${X(34.5 / 68)} ${Y(32.6 / 68)} ${X(38.5 / 68)} ${Y(29.7 / 68)}" fill="none" stroke="#3b2a22" stroke-width="${S(0.9 / 68)}" stroke-linecap="round"/>`;
+};
+
 const plate = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -47,6 +74,7 @@ const plate = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024
     <circle cx="512" cy="512" r="356" fill="url(#disc)"/>
     <g clip-path="url(#circle)">
       <image href="${blushData}" x="172" y="192" width="680" height="680" preserveAspectRatio="xMidYMid meet"/>
+      ${faceSvg(172, 192, 680)}
     </g>
   </g>
 </svg>`;
@@ -75,6 +103,7 @@ const discSvg = (canvas, radius) => `<svg xmlns="http://www.w3.org/2000/svg" wid
   <circle cx="${canvas / 2}" cy="${canvas / 2}" r="${radius}" fill="url(#disc)"/>
   <g clip-path="url(#circle)">
     <image href="${blushData}" x="${canvas / 2 - radius * 0.96}" y="${canvas / 2 - radius * 0.9}" width="${radius * 1.92}" height="${radius * 1.92}" preserveAspectRatio="xMidYMid meet"/>
+    ${faceSvg(canvas / 2 - radius * 0.96, canvas / 2 - radius * 0.9, radius * 1.92)}
   </g>
 </svg>`;
 
