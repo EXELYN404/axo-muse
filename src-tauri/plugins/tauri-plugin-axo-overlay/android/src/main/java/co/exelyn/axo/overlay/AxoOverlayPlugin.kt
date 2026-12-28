@@ -8,6 +8,7 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 // The bridge between the Axo web app and the Android floating overlay.
@@ -52,7 +53,9 @@ class AxoOverlayPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun axoTakeAction(invoke: Invoke) {
-        invoke.resolve(AxoOverlayService.takeAction())
+        val result = JSObject()
+        result.put("action", AxoOverlayService.takeAction())
+        invoke.resolve(result)
     }
 
     @Command

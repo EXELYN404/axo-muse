@@ -165,8 +165,15 @@ export async function consumeOverlayAction(): Promise<string | null> {
   const invoke = window.__TAURI_INTERNALS__?.invoke;
   if (!invoke) return null;
   try {
-    const action = await invoke("plugin:axo-overlay|axoTakeAction");
-    return typeof action === "string" && action ? action : null;
+    // Tauri commands resolve with a JSObject; keep accepting a bare string so
+    // an older shell binary still works after a web-bundle update.
+    const result = await invoke("plugin:axo-overlay|axoTakeAction");
+    if (typeof result === "string") return result || null;
+    if (result && typeof result === "object") {
+      const action = (result as { action?: unknown }).action;
+      return typeof action === "string" && action ? action : null;
+    }
+    return null;
   } catch {
     return null;
   }
