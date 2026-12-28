@@ -15,11 +15,13 @@
 }
 /* The plush body, hood, arms and cat ears are one rendered image of soft fur
    (see scripts/generate-companion-ears.py); the face sits on it in CSS so it
-   can blink and look around. */
+   can blink and look around. The fur ships cream and Axo wears blush by
+   default, which is this filter; a data-avatar look below replaces it. */
 .companion-avatar .companion-body {
   position: absolute;
   inset: 0;
   background: url("./assets/companion/plush.png") center / 100% 100% no-repeat;
+  filter: hue-rotate(-38deg) saturate(1.7);
   transform: rotate(-3deg);
 }
 .companion-avatar .companion-face {
@@ -312,7 +314,11 @@
   }
 }
 /* The companion's look, chosen in IDENTITY.md: only the fur changes color,
-   the face stays as it is. */
+   the face stays as it is. Blush is the default set above; `cream` restores
+   the untinted fur. */
+:root[data-avatar="cream"] .companion-body {
+  filter: none;
+}
 :root[data-avatar="cocoa"] .companion-body {
   filter: brightness(0.62) saturate(1.35);
 }

@@ -69,7 +69,8 @@ class AxoOverlayService : Service() {
             .disc{position:relative;flex:none;width:46px;height:46px;border-radius:50%;overflow:hidden;
               background:radial-gradient(circle at 50% 35%,#fff,#ececee);box-shadow:0 6px 16px rgba(0,0,0,.35);
               transform-origin:50% 88%;animation:breathe 5.2s ease-in-out infinite}
-            .body{position:absolute;inset:0;background:__PLUSH__ center/100% 100% no-repeat;transform:rotate(-3deg)}
+            .body{position:absolute;inset:0;background:__PLUSH__ center/100% 100% no-repeat;
+              filter:hue-rotate(-38deg) saturate(1.7);transform:rotate(-3deg)}
             .face{position:absolute;left:26.5%;top:20.5%;width:48.5%;height:41%;border-radius:44% 48% 45% 46%;
               background:radial-gradient(ellipse at 35% 28%,#fff6ea,#ecd0b4);
               box-shadow:inset 0 1px 2px rgba(179,150,122,.35),inset 0 -2px 3px #d8b395}
