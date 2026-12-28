@@ -281,7 +281,6 @@ pub async fn chat_completions(
     };
 
     let stream = async_stream::stream! {
-        let mut done = false;
         while let Some(event) = receiver.recv().await {
             match event {
                 axo_agent::ChatEvent::Delta { text } => {
@@ -312,19 +311,16 @@ pub async fn chat_completions(
                     });
                     yield Ok::<Event, Infallible>(Event::default().data(chunk.to_string()));
                     yield Ok::<Event, Infallible>(Event::default().data("[DONE]"));
-                    done = true;
                     break;
                 }
                 axo_agent::ChatEvent::Error { message } => {
                     let chunk = serde_json::json!({ "error": { "message": message } });
                     yield Ok::<Event, Infallible>(Event::default().data(chunk.to_string()));
                     yield Ok::<Event, Infallible>(Event::default().data("[DONE]"));
-                    done = true;
                     break;
                 }
                 _ => {}
             }
-            if done { break; }
         }
     };
 

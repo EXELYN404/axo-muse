@@ -72,6 +72,7 @@ pub struct InteractBody {
     #[serde(default)]
     pub delta_y: Option<f64>,
     #[serde(default)]
+    #[allow(non_snake_case)] // the web client sends wheel deltas as `deltaY`
     pub deltaY: Option<f64>,
     #[serde(default)]
     pub url: Option<String>,
