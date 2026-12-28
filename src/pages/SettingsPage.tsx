@@ -13,17 +13,20 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
+  AuthDevices,
+  AuthUser,
   EngineStatus,
   ExecutionMode,
   ProviderKey,
   RoutingStrategy,
   SubscriptionStatus,
 } from "../../shared/types";
+import { AccountCard } from "../components/AccountCard";
 import { MemoryVault } from "../components/MemoryVault";
 import { PlanCard } from "../components/PlanCard";
 import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
-import { resolveLanguage, uiCopy } from "../lib/locale";
+import { authCopy, resolveLanguage, uiCopy } from "../lib/locale";
 import { focusPlanCard } from "../lib/subscription";
 import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
@@ -73,6 +76,9 @@ export function SettingsPage({
   focusPlan = false,
   onPlanFocused,
   planNotice,
+  account,
+  devices,
+  onSignOut,
 }: {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
@@ -82,6 +88,9 @@ export function SettingsPage({
   focusPlan?: boolean;
   onPlanFocused?: () => void;
   planNotice?: string | null;
+  account: AuthUser | null;
+  devices: AuthDevices | null;
+  onSignOut: () => Promise<void>;
 }) {
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [keys, setKeys] = useState<ProviderKey[]>([]);
@@ -161,6 +170,17 @@ export function SettingsPage({
           <h1>Settings</h1>
           <p>Shape how Axo runs on this device.</p>
         </div>
+      </div>
+
+      <div className="axo-section">
+        <p className="axo-kicker">{authCopy(language).account}</p>
+        <AccountCard
+          user={account}
+          devices={devices}
+          tier={subscription?.tier ?? "free"}
+          language={language}
+          onSignOut={onSignOut}
+        />
       </div>
 
       <div className="axo-section">

@@ -36,7 +36,7 @@ struct ClaimRequest<'a> {
 
 /// A release build pins the deployed Worker with `AXO_VERIFIER_URL`; a runtime
 /// variable still wins, so a self-hosted verifier needs no rebuild.
-fn verifier_url() -> Result<String, ApiError> {
+pub(crate) fn verifier_url() -> Result<String, ApiError> {
     let configured = std::env::var("AXO_VERIFIER_URL")
         .ok()
         .filter(|value| !value.trim().is_empty())

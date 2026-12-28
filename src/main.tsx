@@ -12,6 +12,7 @@ import { applyTheme, readSettings } from "./lib/settings";
 import "./motion.css";
 import "./companion-avatar.css";
 import "./styles/tokens.css";
+import "./styles/auth.css";
 import "./styles/base.css";
 import "./styles/call.css";
 import "./styles/chat.css";

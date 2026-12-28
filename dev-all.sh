@@ -4,6 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mkdir -p .data/logs
+
+# The account gate talks to the Cloudflare verifier. `.data/worker.env` holds the
+# deployed origin and the pinned public key (both public values, gitignored).
+if [ -f .data/worker.env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . .data/worker.env
+  set +a
+fi
 ENGINE_PORT="${AXO_PORT:-12000}"
 WEB_PORT="${AXO_WEB_PORT:-12001}"
 VOICE_PORT="${AXO_VOICE_PORT:-12002}"

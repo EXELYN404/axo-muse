@@ -134,6 +134,99 @@ export function uiCopy(language: Language): UiCopy {
   };
 }
 
+/** Every string on the sign-in gate and the Settings account card. */
+export type AuthCopy = {
+  welcome: string;
+  subtitle: string;
+  loginTab: string;
+  registerTab: string;
+  name: string;
+  namePlaceholder: string;
+  email: string;
+  emailPlaceholder: string;
+  password: string;
+  passwordPlaceholder: string;
+  showPassword: string;
+  hidePassword: string;
+  submitLogin: string;
+  submitRegister: string;
+  working: string;
+  note: string;
+  deviceLimitTitle: string;
+  deviceLimitBody: string;
+  replace: string;
+  cancel: string;
+  account: string;
+  devices: (active: number, max: number) => string;
+  logout: string;
+  loggingOut: string;
+  freeBadge: string;
+  proBadge: string;
+};
+
+export function authCopy(language: Language): AuthCopy {
+  if (language === "id") {
+    return {
+      welcome: "Selamat Datang di Axo",
+      subtitle: "Satu akun, satu ruang kerja yang tenang.",
+      loginTab: "Masuk",
+      registerTab: "Daftar",
+      name: "Nama Lengkap",
+      namePlaceholder: "Nama yang Axo panggil",
+      email: "Email",
+      emailPlaceholder: "kamu@email.com",
+      password: "Kata Sandi",
+      passwordPlaceholder: "Minimal 6 karakter",
+      showPassword: "Tampilkan kata sandi",
+      hidePassword: "Sembunyikan kata sandi",
+      submitLogin: "Masuk ke Axo",
+      submitRegister: "Buat akun",
+      working: "Memproses…",
+      note: "Satu akun untuk sinkronisasi otomatis Axo Pro di hingga 2 perangkat.",
+      deviceLimitTitle: "Batas 2 perangkat aktif tercapai — Gantikan perangkat lama?",
+      deviceLimitBody:
+        "Akun ini sudah aktif di dua perangkat. Menggantikan perangkat terlama membuat perangkat ini langsung menjadi Axo Pro.",
+      replace: "Gantikan perangkat lama",
+      cancel: "Batal",
+      account: "Akun",
+      devices: (active, max) => `${active}/${max} Perangkat`,
+      logout: "Keluar",
+      loggingOut: "Keluar…",
+      freeBadge: "Axo Free",
+      proBadge: "Axo Pro",
+    };
+  }
+  return {
+    welcome: "Welcome to Axo",
+    subtitle: "One account, one calm workspace.",
+    loginTab: "Sign in",
+    registerTab: "Register",
+    name: "Full name",
+    namePlaceholder: "The name Axo uses",
+    email: "Email",
+    emailPlaceholder: "you@email.com",
+    password: "Password",
+    passwordPlaceholder: "At least 6 characters",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    submitLogin: "Sign in to Axo",
+    submitRegister: "Create account",
+    working: "Working…",
+    note: "One account keeps Axo Pro in sync on up to 2 devices.",
+    deviceLimitTitle: "Two active devices reached — replace the oldest one?",
+    deviceLimitBody:
+      "This account is already active on two devices. Replacing the oldest one makes this device Axo Pro right away.",
+    replace: "Replace the oldest device",
+    cancel: "Cancel",
+    account: "Account",
+    devices: (active, max) => `${active}/${max} devices`,
+    logout: "Sign out",
+    loggingOut: "Signing out…",
+    freeBadge: "Axo Free",
+    proBadge: "Axo Pro",
+  };
+}
+
 export function pillLabel(status: SubscriptionStatus | null, language: Language) {
   const copy = planCopy(language);
   if (status?.tier === "pro") return { tier: "pro" as const, text: "Axo Pro", hint: "" };

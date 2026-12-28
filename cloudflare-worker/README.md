@@ -17,15 +17,47 @@ extracted client cannot mint a pass.
 | GET | `/public-key` | Ed25519 public key, hex, for `AXO_CLAIM_PUBLIC_KEY` |
 | POST | `/verify-trakteer` | `{device_id, order_id?}` → `{ok, claim, public_key}` |
 | POST | `/claim` | alias of `/verify-trakteer`, the path `axo-billing` posts to |
+| POST | `/auth/register` | `{name, email, password, device_id}` → account + session |
+| POST | `/auth/login` | `{email, password, device_id, replace_oldest_device?}` |
+| POST | `/auth/logout` | `{session_token, device_id?}` drops the session and its slot |
+| GET | `/auth/me?session_token=` | the account behind a session |
 | GET | `/claim/status?device_id=` | `{active, order_id, expires_at}` |
 | GET | `/v1/models` | BeatAPI Pro proxy, needs `x-axo-claim` |
 | POST | `/v1/chat/completions` | BeatAPI Pro proxy, needs `x-axo-claim` |
 | POST | `/beatapi/probe` | admin probe of `BEATAPI_KEY`, needs `x-axo-admin` |
+| POST | `/admin/grant-pro` | `{email, days?}` support grant, needs `x-axo-admin` |
 
 `/verify-trakteer` walks the newest five Trakteer pages (25 rows each, so 125
 supports), requires the device id inside the support message, requires at least
 Rp 40.000, and binds the order to the first device that claims it. A second
 device gets `409 already_claimed`.
+
+## Accounts
+
+Axo asks for an account on the first launch, and that account is what carries
+Axo Pro to a second device.
+
+- Passwords are stored as PBKDF2-SHA256 with a per-account salt. The Workers
+  runtime refuses PBKDF2 above 100.000 iterations, so `auth.ts` uses that
+  ceiling and records the count inside each hash.
+- Sessions are 32-byte random tokens in KV under `session:<token>`, valid for
+  60 days. Signing out deletes the token and frees the device slot.
+- `user:<email>` holds the account: name, email, password hash, tier, expiry,
+  order id and the device list.
+- A Pro account may sign in on two devices. A third device gets
+  `409 DEVICE_LIMIT_REACHED` with the current devices; sending
+  `replace_oldest_device: true` drops the least recently seen one and lets the
+  new device in. Free accounts are never blocked — they are not paying for
+  slots.
+- `POST /verify-trakteer` with `session_token` (or `email`) binds the order to
+  the account instead of a device. Ownership is proven either by the device id
+  in the support message or by the supporter email matching the account, and
+  the signed claim is still minted per device, so the client keeps verifying
+  one payload shape.
+
+`/admin/grant-pro` is support tooling for a payment taken outside Trakteer. It
+needs `x-axo-admin: $AXO_ADMIN_TOKEN`, writes only the account record, and the
+certificate is still signed on the next sign-in.
 
 ## Deployment
 
@@ -89,7 +121,7 @@ stays a fallback: FreeLLMAPI carries normal traffic.
 ## Tests
 
 ```bash
-npm test            # 15 tests: claims, Trakteer paging, 409, 402, proxy gates
+npm test            # 28 tests: claims, Trakteer paging, 409, 402, accounts, proxy gates
 npm run typecheck
 npm run dry-run     # bundles the Worker without deploying
 ```

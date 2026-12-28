@@ -1,6 +1,7 @@
 //! HTTP routes. Every handler answers JSON; chat answers server-sent events.
 
 pub mod agent;
+pub mod auth;
 pub mod browser;
 pub mod canvas;
 pub mod companion;
@@ -96,6 +97,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/frame", get(browser::frame))
         .route("/api/browser/text", get(browser::text))
         .route("/api/browser/close", post(browser::close))
+        .route("/api/auth/register", post(auth::register))
+        .route("/api/auth/login", post(auth::login))
+        .route("/api/auth/logout", post(auth::logout))
+        .route("/api/auth/me", get(auth::me))
         .route("/api/subscription/status", get(subscription::status))
         .route(
             "/api/subscription/verify-trakteer",

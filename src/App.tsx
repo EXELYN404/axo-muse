@@ -6,7 +6,9 @@ import { HistoryDrawer } from "./components/HistoryDrawer";
 import { CompanionAvatar } from "./components/Mascot";
 import { SubscriptionPill } from "./components/SubscriptionPill";
 import { CallOverlay } from "./components/VoiceCall";
+import { AuthGateScreen } from "./components/AuthGateScreen";
 import { api } from "./lib/api";
+import { useAuth } from "./lib/auth";
 import { deleteSession, listSessions } from "./lib/history";
 import { resolveLanguage } from "./lib/locale";
 import { axoPresence, usePresence } from "./lib/presence";
@@ -44,6 +46,7 @@ export default function App() {
   const [focusPlan, setFocusPlan] = useState(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const presence = usePresence();
+  const auth = useAuth();
   const subscription = useSubscription();
   const language = resolveLanguage(settings.language);
   const call = useVoiceCall({ settings, mode });
@@ -156,6 +159,12 @@ export default function App() {
     [go],
   );
 
+  // A Pro sign-in lands a fresh certificate, so the plan card and the header
+  // pill must re-read the engine instead of keeping the gate-time snapshot.
+  useEffect(() => {
+    if (auth.authenticated) void subscription.refresh();
+  }, [auth.authenticated, subscription.refresh]);
+
   useEffect(() => {
     const onUseInChat = (event: Event) => {
       const text = (event as CustomEvent<{ text?: string }>).detail?.text;
@@ -164,6 +173,20 @@ export default function App() {
     window.addEventListener("axo-use-in-chat", onUseInChat);
     return () => window.removeEventListener("axo-use-in-chat", onUseInChat);
   }, [useInChat]);
+
+  // Nothing but the gate renders until the engine reports a session, so chat,
+  // projects and settings stay unreachable on a fresh install.
+  if (!auth.authenticated) {
+    return (
+      <AuthGateScreen
+        language={language}
+        checking={auth.checking}
+        onLanguageChange={(next) => patchSettings({ language: next })}
+        onSignIn={auth.signIn}
+        onSignUp={auth.signUp}
+      />
+    );
+  }
 
   const chatVisible = tab === "chat" && !about;
   // One mascot at a time: the empty Chat screen shows the large mascot in the
@@ -288,6 +311,9 @@ export default function App() {
                 focusPlan={focusPlan}
                 onPlanFocused={() => setFocusPlan(false)}
                 planNotice={planNotice}
+                account={auth.user}
+                devices={auth.devices}
+                onSignOut={auth.signOut}
               />
             ) : null}
           </div>

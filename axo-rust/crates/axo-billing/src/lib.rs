@@ -213,6 +213,19 @@ pub struct ClaimOutcome {
     pub renewed: bool,
 }
 
+/// The signed-in Axo account, kept beside the device row. The session token is
+/// only ever sent back to the verifier that minted it, so a copied
+/// `subscription.db` still cannot read or change the account.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Account {
+    pub name: String,
+    pub email: String,
+    pub session_token: String,
+    pub devices_active: i64,
+    pub devices_max: i64,
+    pub created_at: i64,
+}
+
 struct Inner {
     conn: Connection,
     device_id: String,
@@ -276,6 +289,15 @@ impl Billing {
              CREATE TABLE IF NOT EXISTS voice_usage (
                day TEXT PRIMARY KEY,
                calls INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS account (
+               id INTEGER PRIMARY KEY CHECK (id = 1),
+               name TEXT NOT NULL,
+               email TEXT NOT NULL,
+               session_token TEXT NOT NULL,
+               devices_active INTEGER NOT NULL,
+               devices_max INTEGER NOT NULL,
+               created_at INTEGER NOT NULL
              );",
         )?;
         // Stores written by the HMAC build kept a local signing secret; the
@@ -496,6 +518,63 @@ impl Billing {
         })
     }
 
+    pub fn account(&self) -> Result<Option<Account>> {
+        let inner = self.lock();
+        let row = inner
+            .conn
+            .query_row(
+                "SELECT name, email, session_token, devices_active, devices_max, created_at
+                 FROM account WHERE id = 1",
+                [],
+                |row| {
+                    Ok(Account {
+                        name: row.get(0)?,
+                        email: row.get(1)?,
+                        session_token: row.get(2)?,
+                        devices_active: row.get(3)?,
+                        devices_max: row.get(4)?,
+                        created_at: row.get(5)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn set_account(&self, account: &Account) -> Result<()> {
+        let inner = self.lock();
+        inner.conn.execute(
+            "INSERT INTO account (id, name, email, session_token, devices_active, devices_max, created_at)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               email = excluded.email,
+               session_token = excluded.session_token,
+               devices_active = excluded.devices_active,
+               devices_max = excluded.devices_max,
+               created_at = excluded.created_at",
+            params![
+                account.name,
+                account.email,
+                account.session_token,
+                account.devices_active,
+                account.devices_max,
+                account.created_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Signing out drops the session and the local certificate together, so the
+    /// next launch lands on the auth gate and this device reads as free.
+    pub fn clear_account(&self) -> Result<()> {
+        {
+            let inner = self.lock();
+            inner.conn.execute("DELETE FROM account", [])?;
+        }
+        self.clear_subscription()
+    }
+
     /// Used by the tests and by a manual reset from Settings.
     pub fn clear_subscription(&self) -> Result<()> {
         let inner = self.lock();
@@ -605,6 +684,32 @@ mod tests {
         assert!(id.starts_with("AXO-"));
         assert_eq!(id.len(), 13);
         assert_eq!(id.matches('-').count(), 2);
+    }
+
+    #[test]
+    fn an_account_round_trips_and_signing_out_revokes_pro() {
+        let billing = billing();
+        let device = billing.device_id();
+        let claim = claim_for(&issuer(), &device, "TRK-ACC-1", now() + 30 * DAY);
+        billing.apply_claim(&claim).unwrap();
+
+        let account = Account {
+            name: "Rina".into(),
+            email: "rina@example.com".into(),
+            session_token: "a".repeat(64),
+            devices_active: 2,
+            devices_max: 2,
+            created_at: now(),
+        };
+        billing.set_account(&account).unwrap();
+        let stored = billing.account().unwrap().expect("account is stored");
+        assert_eq!(stored.email, "rina@example.com");
+        assert_eq!(stored.devices_active, 2);
+        assert_eq!(billing.status().unwrap().tier, TIER_PRO);
+
+        billing.clear_account().unwrap();
+        assert!(billing.account().unwrap().is_none());
+        assert_eq!(billing.status().unwrap().tier, TIER_FREE);
     }
 
     #[test]

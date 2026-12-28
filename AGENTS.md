@@ -76,6 +76,11 @@ cargo build --release --manifest-path axo-rust/Cargo.toml -p axo-server
 
 ## Safety
 
+- Every launch starts at the account gate. The shell renders nothing until
+  `/api/auth/me` answers `authenticated: true`; registering or signing in goes
+  through the engine to the Cloudflare verifier, which owns the passwords and
+  mints the Pro certificate. One account carries Axo Pro on up to two devices.
+
 - Writes to the workspace are staged and require approval unless the person chose "Otomatis" in
   Settings. Never auto-retry a write; re-read state instead.
 - The browser runs locally with a persistent profile under `workspace/.browser-profile`; never point

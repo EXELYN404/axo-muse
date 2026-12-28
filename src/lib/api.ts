@@ -1,5 +1,7 @@
 import type {
   Artifact,
+  AuthMe,
+  AuthSignInResponse,
   ActiveWeb,
   BrowserEngineStatus,
   BrowserSession,
@@ -24,10 +26,13 @@ import { engineUrl } from "./engine";
 
 export class AxoApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Machine-readable reason from the engine, e.g. `DEVICE_LIMIT_REACHED`. */
+  code: string;
+  constructor(message: string, status: number, code = "") {
     super(message);
     this.name = "AxoApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -42,20 +47,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const detail = await response.text().catch(() => "");
     // Handlers answer `{ "error": "..." }`; show the message, not the envelope.
     let message = detail.trim();
+    let code = "";
     try {
-      const parsed = JSON.parse(message) as { error?: string };
+      const parsed = JSON.parse(message) as { error?: string; code?: string };
       if (parsed?.error) message = parsed.error;
+      if (parsed?.code) code = parsed.code;
     } catch {
       /* plain text body */
     }
     const gateway = response.status >= 500 || response.status === 404;
-    throw new AxoApiError(
+    const error = new AxoApiError(
       message.slice(0, 240) ||
         (gateway
           ? "Axo engine is unreachable. Start it with ./dev-all.sh."
           : `Request failed with status ${response.status}`),
       response.status,
     );
+    error.code = code;
+    throw error;
   }
   return (await response.json()) as T;
 }
@@ -175,6 +184,18 @@ export const api = {
       "/api/voice/trigger-incoming",
       post({ reason, title }),
     ),
+  authMe: () => request<AuthMe>("/api/auth/me"),
+  authRegister: (name: string, email: string, password: string) =>
+    request<AuthSignInResponse>(
+      "/api/auth/register",
+      post({ name, email, password }),
+    ),
+  authLogin: (email: string, password: string, replaceOldestDevice = false) =>
+    request<AuthSignInResponse>(
+      "/api/auth/login",
+      post({ email, password, replace_oldest_device: replaceOldestDevice }),
+    ),
+  authLogout: () => request<{ ok: boolean }>("/api/auth/logout", post({})),
   subscriptionStatus: () => request<SubscriptionStatus>("/api/subscription/status"),
   verifyTrakteer: (orderIdOrEmail: string) =>
     request<VerifySubscriptionResponse>(

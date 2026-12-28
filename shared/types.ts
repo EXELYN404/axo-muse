@@ -259,6 +259,34 @@ export type VerifySubscriptionResponse = {
   status: SubscriptionStatus;
 };
 
+/** The signed-in Axo account, as the local engine reports it. */
+export type AuthUser = {
+  name: string;
+  email: string;
+};
+
+export type AuthDevices = {
+  active: number;
+  max: number;
+};
+
+export type AuthMe = {
+  authenticated: boolean;
+  user: AuthUser | null;
+  devices: AuthDevices | null;
+  device_id: string;
+};
+
+export type AuthSignInResponse = {
+  ok: boolean;
+  authenticated: boolean;
+  user: AuthUser;
+  devices: AuthDevices;
+  subscription: SubscriptionStatus;
+  /** Set when the Pro certificate could not be stored, e.g. wrong device. */
+  warning: string | null;
+};
+
 export type VoiceSessionResponse = {
   ok: boolean;
   tier: SubscriptionTier;

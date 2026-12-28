@@ -17,6 +17,9 @@ class FakeKv {
   async put(key: string, value: string): Promise<void> {
     this.store.set(key, value);
   }
+  async delete(key: string): Promise<void> {
+    this.store.delete(key);
+  }
 }
 
 function supportRow(overrides: Record<string, unknown> = {}) {
@@ -405,5 +408,238 @@ describe("beatapi", () => {
     expect(probe.ok).toBe(false);
     expect(probe.status).toBe(401);
     expect(probe.error).toContain("invalid api key");
+  });
+});
+
+type AuthPayload = {
+  ok: boolean;
+  session_token: string;
+  account: { email: string; tier: string; devices: { active: number; max: number } };
+  claim: { device_id: string; signature: string } | null;
+  public_key: string | null;
+  code?: string;
+  replaced_device?: string | null;
+};
+
+async function registerUser(
+  env: Env,
+  overrides: Record<string, unknown> = {},
+): Promise<AuthPayload> {
+  const response = await worker.fetch(
+    post("/auth/register", {
+      name: "Rina",
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: DEVICE,
+      ...overrides,
+    }),
+    env,
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as AuthPayload;
+}
+
+async function signIn(
+  env: Env,
+  body: Record<string, unknown>,
+): Promise<{ status: number; payload: AuthPayload }> {
+  const response = await worker.fetch(post("/auth/login", body), env);
+  return { status: response.status, payload: (await response.json()) as AuthPayload };
+}
+
+describe("accounts", () => {
+  it("registers an account, stores a hash, and opens a session", async () => {
+    const env = envWith();
+    const payload = await registerUser(env);
+    expect(payload.session_token).toHaveLength(64);
+    expect(payload.account.email).toBe("rina@example.com");
+    expect(payload.account.tier).toBe("free");
+    const stored = JSON.parse(
+      (env.AXO_LICENSES as unknown as FakeKv).store.get("user:rina@example.com") ?? "{}",
+    ) as { password: string };
+    expect(stored.password.startsWith("pbkdf2$")).toBe(true);
+    expect(stored.password).not.toContain("rahasia123");
+
+    const me = await worker.fetch(
+      new Request(`https://axo.test/auth/me?session_token=${payload.session_token}`),
+      env,
+    );
+    expect(me.status).toBe(200);
+    const summary = (await me.json()) as { account: { email: string } };
+    expect(summary.account.email).toBe("rina@example.com");
+  });
+
+  it("refuses a duplicate email and a password under six characters", async () => {
+    const env = envWith();
+    await registerUser(env);
+    const duplicate = await worker.fetch(
+      post("/auth/register", {
+        name: "Rina",
+        email: "RINA@example.com",
+        password: "rahasia123",
+        device_id: "AXO-BBBB-2222",
+      }),
+      env,
+    );
+    expect(duplicate.status).toBe(409);
+    expect(((await duplicate.json()) as { code: string }).code).toBe("EMAIL_TAKEN");
+
+    const short = await worker.fetch(
+      post("/auth/register", {
+        name: "Tio",
+        email: "tio@example.com",
+        password: "12345",
+        device_id: "AXO-BBBB-2222",
+      }),
+      env,
+    );
+    expect(short.status).toBe(400);
+    expect(((await short.json()) as { code: string }).code).toBe("PASSWORD_SHORT");
+  });
+
+  it("rejects a wrong password", async () => {
+    const env = envWith();
+    await registerUser(env);
+    const { status, payload } = await signIn(env, {
+      email: "rina@example.com",
+      password: "salah-sekali",
+      device_id: DEVICE,
+    });
+    expect(status).toBe(401);
+    expect(payload.code).toBe("INVALID_CREDENTIALS");
+  });
+
+  it("upgrades the account and signs a claim for this device", async () => {
+    const env = envWith();
+    const registered = await registerUser(env);
+    const original = globalThis.fetch;
+    globalThis.fetch = mockTrakteer({
+      1: [supportRow({ supporter_email: "Rina@Example.com", supporter_message: "makasih" })],
+    });
+    try {
+      const response = await worker.fetch(
+        post("/verify-trakteer", {
+          device_id: DEVICE,
+          session_token: registered.session_token,
+        }),
+        env,
+      );
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as AuthPayload & {
+        account: { tier: string; expires_at: number; order_id: string };
+      };
+      expect(payload.account.tier).toBe("pro");
+      expect(payload.account.order_id).toBe("TRK-2026-0001");
+      expect(payload.claim?.device_id).toBe(DEVICE);
+      expect(
+        await verifyClaim(
+          {
+            ...payload.claim!,
+            order_id: "TRK-2026-0001",
+            expires_at: payload.account.expires_at,
+            amount_idr: 40000,
+            supporter_email: null,
+            key_id: "axo-claim-1",
+          } as never,
+          payload.public_key!,
+          Math.floor(Date.now() / 1000),
+        ),
+      ).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("carries Pro to a second device and refuses a third", async () => {
+    const env = envWith();
+    const registered = await registerUser(env);
+    const original = globalThis.fetch;
+    globalThis.fetch = mockTrakteer({
+      1: [supportRow({ supporter_email: "rina@example.com", supporter_message: "makasih" })],
+    });
+    let envAfter = env;
+    try {
+      await worker.fetch(
+        post("/verify-trakteer", { device_id: DEVICE, session_token: registered.session_token }),
+        envAfter,
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    envAfter = env;
+
+    const second = await signIn(envAfter, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: "AXO-BBBB-2222",
+    });
+    expect(second.status).toBe(200);
+    expect(second.payload.account.tier).toBe("pro");
+    expect(second.payload.claim?.device_id).toBe("AXO-BBBB-2222");
+    expect(second.payload.account.devices.active).toBe(2);
+
+    const third = await signIn(envAfter, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: "AXO-CCCC-3333",
+    });
+    expect(third.status).toBe(409);
+    expect(third.payload.code).toBe("DEVICE_LIMIT_REACHED");
+    expect(third.payload.account).toBeUndefined();
+
+    const replaced = await signIn(envAfter, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: "AXO-CCCC-3333",
+      replace_oldest_device: true,
+    });
+    expect(replaced.status).toBe(200);
+    expect(replaced.payload.replaced_device).toBe(DEVICE);
+    expect(replaced.payload.account.devices.active).toBe(2);
+  });
+
+  it("grants Pro only with the admin token", async () => {
+    const env = envWith({ AXO_ADMIN_TOKEN: "admin-secret" });
+    await registerUser(env);
+    const denied = await worker.fetch(
+      post("/admin/grant-pro", { email: "rina@example.com" }),
+      env,
+    );
+    expect(denied.status).toBe(401);
+    const granted = await worker.fetch(
+      post("/admin/grant-pro", { email: "rina@example.com", days: 30 }, { "x-axo-admin": "admin-secret" }),
+      env,
+    );
+    expect(granted.status).toBe(200);
+    const payload = (await granted.json()) as { account: { tier: string; expires_at: number } };
+    expect(payload.account.tier).toBe("pro");
+    expect(payload.account.expires_at).toBeGreaterThan(Math.floor(Date.now() / 1000));
+  });
+
+  it("frees a device slot on logout", async () => {
+    const env = envWith();
+    const registered = await registerUser(env);
+    const second = await signIn(env, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: "AXO-BBBB-2222",
+    });
+    const out = await worker.fetch(
+      post("/auth/logout", { session_token: second.payload.session_token }),
+      env,
+    );
+    expect(out.status).toBe(200);
+    const me = await worker.fetch(
+      new Request(`https://axo.test/auth/me?session_token=${second.payload.session_token}`),
+      env,
+    );
+    expect(me.status).toBe(401);
+    const again = await signIn(env, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: "AXO-BBBB-2222",
+    });
+    expect(again.status).toBe(200);
+    expect(registered.account.devices.active).toBe(1);
   });
 });
