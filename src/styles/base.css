@@ -88,6 +88,14 @@ a {
   pointer-events: auto;
 }
 
+/* Content pages scroll under the floating mascot, so the fade reaches past the
+   header box and stops exactly where the first line of content begins. */
+.companion-main.content-page .companion-header::before,
+.companion-main.chat-page .companion-header::before {
+  height: calc(env(safe-area-inset-top) + 132px);
+  background: linear-gradient(var(--chat-paper) 78%, transparent);
+}
+
 .glass-button {
   width: 44px;
   height: 44px;
@@ -213,7 +221,7 @@ a {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-top: calc(118px + env(safe-area-inset-top));
+  padding-top: calc(132px + env(safe-area-inset-top));
   padding-bottom: calc(104px + env(safe-area-inset-bottom));
   overscroll-behavior: contain;
 }

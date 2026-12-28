@@ -683,11 +683,23 @@
 }
 
 .axo-artifact-frame {
+  position: relative;
   aspect-ratio: 16 / 10;
   background: var(--surface-2);
   display: grid;
   place-items: center;
   overflow: hidden;
+}
+
+/* A tall sheet or page is cropped by the frame; the fade makes the crop read
+   as "more below" instead of a torn row. */
+.axo-artifact-frame::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 46px;
+  background: linear-gradient(transparent, var(--surface-2));
+  pointer-events: none;
 }
 
 .axo-artifact-frame img {

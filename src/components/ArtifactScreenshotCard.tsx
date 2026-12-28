@@ -28,7 +28,7 @@ export function ArtifactScreenshotCard({ artifact }: { artifact: Artifact }) {
       <div className="axo-artifact-meta">
         <div>
           <strong>{artifact.title}</strong>
-          <small>{artifact.path}</small>
+          {artifact.path && artifact.path !== artifact.title ? <small>{artifact.path}</small> : null}
         </div>
         <span className="axo-artifact-actions">
           {isPage ? (

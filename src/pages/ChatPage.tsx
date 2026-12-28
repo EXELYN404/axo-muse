@@ -99,7 +99,11 @@ export function ChatPage({
   useEffect(() => {
     const node = scroller.current;
     if (!node || messages.length === 0) return;
-    node.scrollTo({ top: node.scrollHeight, behavior: "auto" });
+    // One frame later, so a card that just mounted is already in the height.
+    const frame = requestAnimationFrame(() =>
+      node.scrollTo({ top: node.scrollHeight, behavior: "auto" }),
+    );
+    return () => cancelAnimationFrame(frame);
   }, [messages, streaming]);
 
   const patchMessage = useCallback((id: string, patch: Partial<ChatMessage>) => {
@@ -309,7 +313,7 @@ export function ChatPage({
   }, [onSessionChange, stop]);
 
   const decide = useCallback(async (id: string, approve: boolean) => {
-    let result: { status: string; frame?: string } | null = null;
+    let result: Awaited<ReturnType<typeof api.approve>> | null = null;
     try {
       result = await api.approve(id, approve);
     } catch {
@@ -331,16 +335,8 @@ export function ChatPage({
                         ? "approved"
                         : "denied",
               },
-              artifacts: result?.frame
-                ? [
-                    ...(message.artifacts ?? []),
-                    {
-                      path: "",
-                      title: "Workspace preview",
-                      kind: "html",
-                      frame: result.frame,
-                    },
-                  ]
+              artifacts: result?.artifact
+                ? [...(message.artifacts ?? []), result.artifact]
                 : message.artifacts,
             }
           : message,

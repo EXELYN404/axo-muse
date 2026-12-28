@@ -1,4 +1,5 @@
 import type {
+  Artifact,
   ActiveWeb,
   BrowserEngineStatus,
   BrowserSession,
@@ -155,7 +156,7 @@ export const api = {
   browserClose: (id: string) =>
     request<{ closed: boolean }>("/api/browser/close", post({ id })),
   approve: (id: string, approve: boolean) =>
-    request<{ status: string; path?: string; frame?: string }>(
+    request<{ status: string; path?: string; artifact?: Artifact }>(
       `/api/approvals/${encodeURIComponent(id)}`,
       post({ approve }),
     ),
