@@ -177,15 +177,29 @@
     transform: translateY(0.5px) scaleX(1.3);
   }
 }
-/* With Reduce Motion the companion keeps still and only blinks. */
+/* With Reduce Motion the glances become a slow breath: the body only changes
+   opacity, so the companion still feels alive without moving on screen. */
 @media (prefers-reduced-motion: reduce) {
-  .companion-avatar.alive:not(.working) .companion-body,
   .companion-avatar.alive:not(.working) .companion-face,
   .companion-avatar.alive:not(.working) .companion-face b {
     animation: none;
   }
+  .companion-avatar.alive:not(.working) .companion-body {
+    animation: companion-idle-soft 5.4s ease-in-out infinite;
+  }
   .companion-avatar.alive:not(.working) .companion-face i {
     animation-name: companion-idle-blink;
+  }
+}
+@keyframes companion-idle-soft {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(-3deg);
+    opacity: 0.84;
   }
 }
 @keyframes companion-idle-blink {
@@ -275,9 +289,20 @@
     transform: rotate(-3deg) translateY(1px);
   }
 }
+@keyframes companion-working-soft {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(-3deg);
+    opacity: 0.88;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .companion-avatar.working .companion-body {
-    animation: none;
+    animation: companion-working-soft 2.2s ease-in-out infinite;
   }
   .companion-avatar .companion-headphones,
   .companion-avatar .companion-laptop,
