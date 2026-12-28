@@ -205,8 +205,6 @@ export const api = {
       "/api/voice/opening",
       post(body),
     ),
-  voiceTts: (text: string, voice: string) =>
-    request<{ ok: boolean; mode: string }>("/api/voice/tts", post({ text, voice })),
   triggerIncoming: (reason: string, title: string) =>
     request<{ triggered: boolean }>(
       "/api/voice/trigger-incoming",

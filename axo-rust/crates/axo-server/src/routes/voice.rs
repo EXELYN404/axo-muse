@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock};
 
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -66,14 +66,40 @@ pub struct TtsBody {
     pub voice: String,
 }
 
-pub async fn tts(Json(body): Json<TtsBody>) -> Result<Json<Value>, ApiError> {
-    // Native fallback: the client (WebAudio / Android) renders TTS locally.
-    Ok(Json(json!({
-        "ok": true,
-        "mode": "native",
-        "text": body.text,
-        "voice": body.voice,
-    })))
+/// Short voice names from Settings map to the Edge neural voices. A full name
+/// such as `id-ID-GadisNeural` is also accepted.
+pub fn neural_voice(choice: &str) -> &'static str {
+    match choice.trim() {
+        "ardi" | "id-ID-ArdiNeural" => "id-ID-ArdiNeural",
+        "ava" | "en-US-AvaMultilingualNeural" => "en-US-AvaMultilingualNeural",
+        _ => "id-ID-GadisNeural",
+    }
+}
+
+/// Neural speech as MP3. The client plays the bytes; when the service is
+/// unreachable it answers 503 and the client falls back to the device voice.
+pub async fn tts(Json(body): Json<TtsBody>) -> Result<Response, ApiError> {
+    let text = body.text.trim();
+    if text.is_empty() {
+        return Err(ApiError::bad_request("text is empty"));
+    }
+    let voice = neural_voice(&body.voice);
+    let audio = axo_voice::synthesize(&text.chars().take(1200).collect::<String>(), voice)
+        .await
+        .map_err(|error| {
+            ApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("Neural voice is unavailable: {error}"),
+            )
+        })?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "audio/mpeg"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        audio,
+    )
+        .into_response())
 }
 
 #[derive(Debug, Deserialize, Default)]

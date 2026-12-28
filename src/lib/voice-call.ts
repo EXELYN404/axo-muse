@@ -3,6 +3,7 @@ import type { ModeId } from "../../shared/types";
 import { AxoApiError, api } from "./api";
 import { createSession, newMessage, saveMessage } from "./history";
 import { resolveLanguage } from "./locale";
+import { fetchNeuralSpeech } from "./neural-tts";
 import { startRingtone, stopRingtone } from "./ringtones";
 import { openUpgrade } from "./subscription";
 import type { Settings } from "./settings";
@@ -188,41 +189,120 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
   const speakRef = useRef<(text: string) => void>(() => undefined);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const speechAbortRef = useRef<AbortController | null>(null);
 
-  const speak = useCallback((text: string) => {
-    const line = text.trim();
-    if (!line) return;
-    dispatch({ type: "reply", text: line });
-    if (nativeTtsAvailable()) {
-      dispatch({ type: "activity", activity: "speaking" });
+  // Stops every voice path: the neural audio, the device voice and the web
+  // speech engine, so a barge-in never leaves two voices talking.
+  const stopSpeech = useCallback(() => {
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) {
+      audio.onplay = null;
+      audio.onended = null;
+      audio.onerror = null;
       try {
-        window.AxoTts!.speak(line.slice(0, 900));
-      } catch (error) {
-        dispatch({ type: "activity", activity: "listening" });
+        audio.pause();
+      } catch {
+        /* already stopped */
       }
-      return;
     }
-    const synth = window.speechSynthesis;
-    if (!synth) {
-      dispatch({ type: "activity", activity: "listening" });
-      return;
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
     }
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
-    utterance.lang = "id-ID";
-    utterance.rate = 1.03;
-    let voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith("id"));
-    if (!voice) voice = synth.getVoices()[0];
-    if (voice) utterance.voice = voice;
-    utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
-    utterance.onboundary = () => setPulse((value) => value + 1);
-    utterance.onend = () => {
-      setPulse(0);
-      dispatch({ type: "activity", activity: "listening" });
-    };
-    utterance.onerror = () => dispatch({ type: "activity", activity: "listening" });
-    synth.speak(utterance);
+    window.speechSynthesis?.cancel();
+    window.AxoTts?.cancel();
   }, []);
+
+  const speak = useCallback(
+    (text: string) => {
+      const line = text.trim();
+      if (!line) return;
+      dispatch({ type: "reply", text: line });
+      const spoken = line.slice(0, 900);
+
+      // Offline paths: the Android native bridge first, then the browser
+      // speech engine. They run when the neural voice cannot be reached.
+      const speakFallback = () => {
+        if (nativeTtsAvailable()) {
+          dispatch({ type: "activity", activity: "speaking" });
+          try {
+            window.AxoTts!.speak(spoken);
+          } catch (error) {
+            dispatch({ type: "activity", activity: "listening" });
+          }
+          return;
+        }
+        const synth = window.speechSynthesis;
+        if (!synth) {
+          dispatch({ type: "activity", activity: "listening" });
+          return;
+        }
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(spoken);
+        utterance.lang = "id-ID";
+        utterance.rate = 1.03;
+        let voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith("id"));
+        if (!voice) voice = synth.getVoices()[0];
+        if (voice) utterance.voice = voice;
+        utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
+        utterance.onboundary = () => setPulse((value) => value + 1);
+        utterance.onend = () => {
+          setPulse(0);
+          dispatch({ type: "activity", activity: "listening" });
+        };
+        utterance.onerror = () => dispatch({ type: "activity", activity: "listening" });
+        synth.speak(utterance);
+      };
+
+      // Neural voice first: the engine returns MP3 from Edge TTS so Axo
+      // sounds like Gadis/Ardi/Ava instead of the flat device voice.
+      const speakNeural = async (): Promise<boolean> => {
+        stopSpeech();
+        const controller = new AbortController();
+        speechAbortRef.current = controller;
+        try {
+          const blob = await fetchNeuralSpeech(spoken, settings.voice, controller.signal);
+          if (controller.signal.aborted) return true;
+          const url = URL.createObjectURL(blob);
+          audioUrlRef.current = url;
+          const audio = new Audio(url);
+          audioRef.current = audio;
+          audio.onplay = () => dispatch({ type: "activity", activity: "speaking" });
+          audio.onended = () => {
+            if (audioRef.current !== audio) return;
+            audioRef.current = null;
+            if (audioUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              audioUrlRef.current = null;
+            }
+            setPulse(0);
+            dispatch({ type: "activity", activity: "listening" });
+          };
+          audio.onerror = () => {
+            if (audioRef.current === audio) {
+              audioRef.current = null;
+              dispatch({ type: "activity", activity: "listening" });
+            }
+          };
+          await audio.play();
+          dispatch({ type: "activity", activity: "speaking" });
+          return true;
+        } catch {
+          return controller.signal.aborted;
+        }
+      };
+
+      void speakNeural().then((handled) => {
+        if (!handled) speakFallback();
+      });
+    },
+    [settings.voice, stopSpeech],
+  );
 
   speakRef.current = speak;
 
@@ -249,8 +329,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       dispatch({ type: "caption", text: value });
       // Barge-in: the person speaking cuts Axo off mid-sentence.
       if (settings.bargeIn) {
-        window.speechSynthesis?.cancel();
-        window.AxoTts?.cancel();
+        stopSpeech();
         setPulse(0);
       }
       dispatch({ type: "activity", activity: "thinking" });
@@ -316,7 +395,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
         dispatch({ type: "activity", activity: "listening" });
       }
     },
-    [mode, settings.execution, settings.strategy, settings.bargeIn],
+    [mode, settings.execution, settings.strategy, settings.bargeIn, stopSpeech],
   );
 
   const dictate = useCallback(() => {
@@ -330,9 +409,8 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       dispatch({ type: "error", text: "Dikte suara tidak tersedia di perangkat ini. Gunakan Ketik." });
       return;
     }
-          if (settings.bargeIn && stateRef.current.activity === "speaking") {
-      window.speechSynthesis?.cancel();
-      window.AxoTts?.cancel();
+    if (settings.bargeIn && stateRef.current.activity === "speaking") {
+      stopSpeech();
       setPulse(0);
       dispatch({ type: "activity", activity: "listening" });
     }
@@ -362,7 +440,7 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
       recognitionRef.current = null;
       setDictating(false);
     }
-  }, [ask, settings.bargeIn, settings.language]);
+  }, [ask, settings.bargeIn, settings.language, stopSpeech]);
 
   // Dialling reaches the ringing stage after a short, believable pause.
   useEffect(() => {
@@ -494,14 +572,13 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
   // Leaving a call stops every side effect it owns.
   useEffect(() => {
     if (state.phase === "connected" || state.phase === "dialing" || state.phase === "ringing") return;
-    window.speechSynthesis?.cancel();
-    window.AxoTts?.cancel();
+    stopSpeech();
     abortRef.current?.abort();
     recognitionRef.current?.abort();
     recognitionRef.current = null;
     setDictating(false);
     setPulse(0);
-  }, [state.phase]);
+  }, [state.phase, stopSpeech]);
 
   const actions = {
     dial: () => {

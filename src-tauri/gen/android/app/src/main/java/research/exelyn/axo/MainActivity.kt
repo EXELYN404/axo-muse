@@ -71,6 +71,9 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     this.webView = webView
+    // The voice call plays neural MP3 audio from the engine without a tap on
+    // the audio element itself, so the WebView must not wait for a gesture.
+    webView.settings.mediaPlaybackRequiresUserGesture = false
     webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
       val fileName = downloadFileName(url, contentDisposition)
       Toast.makeText(this, "Downloading $fileName…", Toast.LENGTH_SHORT).show()

@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Android 12+ draws its own splash before the first frame. Its icon and
-         background match the web BootSplash mascot disc and gradient, so the
-         native splash flows into the web layer as one continuous screen. -->
+    <!-- Android 12+ draws a system splash before the first frame. Only the dark
+         background shows here; the animated icon is blank, so the app's own
+         BootSplash is the single splash the person sees. -->
     <style name="Theme.axo" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/axo_splash</item>
         <item name="android:statusBarColor">@color/axo_paper</item>
@@ -9,7 +9,7 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/axo_splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/axo_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">400</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/axo_splash_blank</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

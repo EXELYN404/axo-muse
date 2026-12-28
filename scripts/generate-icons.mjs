@@ -173,15 +173,12 @@ if (existsSync(androidRes)) {
   await mkdir(resolve(androidRes, "drawable"), { recursive: true });
   await writeFile(resolve(androidRes, "drawable/ic_launcher_background.xml"), gradientBackground);
 
-  // Splash art. The window background shows the 132dp mascot disc and uses the
-  // exact gradient of the web BootSplash; Android 12's animated icon gets the
-  // same disc on a transparent canvas so the handover never looks like a
-  // second splash.
-  await mkdir(resolve(androidRes, "drawable-nodpi"), { recursive: true });
-  await sharp(Buffer.from(discSvg(1024, 460))).resize(396, 396, { kernel: "lanczos3" }).png({ compressionLevel: 9 })
-    .toFile(resolve(androidRes, "drawable-nodpi/axo_splash_mascot.png"));
-  await sharp(Buffer.from(discSvg(1024, 256))).resize(512, 512, { kernel: "lanczos3" }).png({ compressionLevel: 9 })
-    .toFile(resolve(androidRes, "drawable-nodpi/axo_splash_icon.png"));
+  // Splash art. Only the dark gradient paints here; the mascot, name and
+  // loading bar come from the web BootSplash. Keeping the mascot out of the
+  // native window stops Android from showing the splash twice in a row.
+  for (const old of ["axo_splash_mascot.png", "axo_splash_icon.png", "axo_splash_mark.png"]) {
+    await rm(resolve(androidRes, "drawable-nodpi", old), { force: true });
+  }
 
   await writeFile(
     resolve(androidRes, "drawable/axo_splash.xml"),
@@ -197,20 +194,23 @@ if (existsSync(androidRes)) {
           android:type="linear" />
     </shape>
   </item>
-  <item
-      android:width="132dp"
-      android:height="132dp"
-      android:gravity="center"
-      android:drawable="@drawable/axo_splash_mascot" />
 </layer-list>
+`,
+  );
+  await writeFile(
+    resolve(androidRes, "drawable/axo_splash_blank.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="#00000000" />
+</shape>
 `,
   );
   await writeFile(
     resolve(androidRes, "values-v31/themes.xml"),
     `<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Android 12+ draws its own splash before the first frame. Its icon and
-         background match the web BootSplash mascot disc and gradient, so the
-         native splash flows into the web layer as one continuous screen. -->
+    <!-- Android 12+ draws a system splash before the first frame. Only the dark
+         background shows here; the animated icon is blank, so the app's own
+         BootSplash is the single splash the person sees. -->
     <style name="Theme.axo" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/axo_splash</item>
         <item name="android:statusBarColor">@color/axo_paper</item>
@@ -218,8 +218,8 @@ if (existsSync(androidRes)) {
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/axo_splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/axo_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">400</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/axo_splash_blank</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>
 `,

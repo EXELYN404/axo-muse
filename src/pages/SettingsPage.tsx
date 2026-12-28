@@ -28,6 +28,7 @@ import { Select } from "../components/Select";
 import { UpdateCard } from "../components/UpdateCard";
 import { api } from "../lib/api";
 import { authCopy, resolveLanguage, uiCopy } from "../lib/locale";
+import { fetchNeuralSpeech } from "../lib/neural-tts";
 import { focusPlanCard } from "../lib/subscription";
 import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
@@ -169,9 +170,30 @@ export function SettingsPage({
   const testVoice = async () => {
     setVoiceError(null);
     try {
-      await api.voiceTts(ui.voiceTestLine, settings.voice);
+      const blob = await fetchNeuralSpeech(ui.voiceTestLine, settings.voice);
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      audio.onerror = () => URL.revokeObjectURL(url);
+      await audio.play();
       setVoiceNote(ui.testVoice);
     } catch (caught) {
+      // Offline: use the device voice so the test still says something.
+      const bridge = (window as unknown as { AxoTts?: { speak(text: string): void } }).AxoTts;
+      if (bridge?.speak) {
+        bridge.speak(ui.voiceTestLine);
+        setVoiceNote(ui.testVoice);
+        return;
+      }
+      const synth = window.speechSynthesis;
+      if (synth) {
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(ui.voiceTestLine);
+        utterance.lang = language === "en" ? "en-US" : "id-ID";
+        synth.speak(utterance);
+        setVoiceNote(ui.testVoice);
+        return;
+      }
       setVoiceError((caught as Error).message);
     }
   };

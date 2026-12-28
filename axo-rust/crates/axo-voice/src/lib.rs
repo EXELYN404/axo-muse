@@ -1,6 +1,9 @@
-//! Voice bridge: status of the Pipecat pipeline and native fallback helpers.
+//! Voice bridge: status of the Pipecat pipeline, neural TTS and fallback helpers.
 
 use std::time::Duration;
+
+pub mod tts;
+pub use tts::synthesize;
 
 pub const VERSION: &str = "0.1.0";
 pub const DEFAULT_PIPECAT_URL: &str = "http://127.0.0.1:12002";
