@@ -1,5 +1,14 @@
+import { Play, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CallOverlay } from "./components/VoiceCall";
+import {
+  RINGTONES,
+  previewRingtone,
+  ringtoneChoice,
+  saveRingtoneChoice,
+  startRingtone,
+  stopRingtone,
+} from "./lib/ringtones";
 import {
   idleCall,
   reduceCall,
@@ -72,10 +81,34 @@ function initialPhase(): CallState {
 export function CallPreview() {
   const [state, setState] = useState<CallState>(initialPhase);
   const [level, setLevel] = useState(0.2);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => queryValue("dock") === "1");
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     queryValue("theme") === "light" ? "light" : "dark",
   );
+  const [tone, setTone] = useState(ringtoneChoice);
+  const [audition, setAudition] = useState<string | null>(null);
+
+  // The incoming screen rings with the chosen tone, exactly like the app does.
+  useEffect(() => {
+    if (state.phase !== "incoming") return;
+    const ring = startRingtone(tone);
+    return () => ring.stop();
+  }, [state.phase, tone]);
+
+  const auditionTone = (id: string) => {
+    if (audition === id) {
+      stopRingtone();
+      setAudition(null);
+      return;
+    }
+    setAudition(id);
+    previewRingtone(id, () => setAudition(null));
+  };
+
+  const chooseTone = (id: string) => {
+    saveRingtoneChoice(id);
+    setTone(id);
+  };
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -151,6 +184,39 @@ export function CallPreview() {
               <button type="button" className="call-preview-chip" onClick={() => setOpen(false)}>
                 Tutup
               </button>
+            </div>
+            <div className="call-preview-tones">
+              <span className="call-preview-tone-title">Nada dering</span>
+              {RINGTONES.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`call-preview-tone${tone === entry.id ? " on" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className="call-preview-tone-play"
+                    onClick={() => auditionTone(entry.id)}
+                    aria-label={`Dengarkan ${entry.name}`}
+                  >
+                    {audition === entry.id ? <Square size={12} /> : <Play size={13} />}
+                  </button>
+                  <span className="call-preview-tone-name">
+                    {entry.name}
+                    <em>{entry.note}</em>
+                  </span>
+                  <span className="call-preview-tone-lic">
+                    {entry.credit ? `${entry.credit} · ${entry.licence}` : entry.licence}
+                  </span>
+                  <button
+                    type="button"
+                    className="call-preview-chip"
+                    onClick={() => chooseTone(entry.id)}
+                    aria-pressed={tone === entry.id}
+                  >
+                    {tone === entry.id ? "Dipakai" : "Pakai"}
+                  </button>
+                </div>
+              ))}
             </div>
             <div className="call-preview-grid">
               {PHASES.map((phase) => (

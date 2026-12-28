@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
 import { api } from "./api";
 import { createSession, newMessage, saveMessage } from "./history";
+import { startRingtone, stopRingtone } from "./ringtones";
 import type { Settings } from "./settings";
 import { appendDelta, readSSE } from "./stream";
 
@@ -347,17 +348,20 @@ export function useVoiceCall({ settings, mode }: { settings: Settings; mode: Mod
     return () => window.clearTimeout(timer);
   }, [state.phase]);
 
-  // An incoming call buzzes like a phone on the desk.
+  // An incoming call rings and buzzes like a phone on the desk.
   useEffect(() => {
     if (state.phase !== "incoming") return;
+    const ring = startRingtone(settings.ringtone);
     const buzz = () => navigator.vibrate?.([0, 420, 240, 420]);
     buzz();
     const timer = window.setInterval(buzz, 2800);
     return () => {
       window.clearInterval(timer);
       navigator.vibrate?.(0);
+      ring.stop();
+      stopRingtone();
     };
-  }, [state.phase]);
+  }, [state.phase, settings.ringtone]);
 
   // The ring around the mascot follows the microphone, so the person can see
   // that Axo hears them. Without a microphone the UI keeps its idle breathing.

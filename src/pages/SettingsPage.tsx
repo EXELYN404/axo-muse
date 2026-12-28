@@ -4,6 +4,7 @@ import {
   Gauge,
   KeyRound,
   Moon,
+  Play,
   Plus,
   Sparkles,
   Sun,
@@ -18,6 +19,7 @@ import type {
   RoutingStrategy,
 } from "../../shared/types";
 import { api } from "../lib/api";
+import { RINGTONES, previewRingtone } from "../lib/ringtones";
 import type { Settings } from "../lib/settings";
 import { APP_VERSION, checkForUpdate, type ReleaseInfo } from "../lib/version";
 
@@ -397,6 +399,36 @@ export function SettingsPage({
           >
             Tes Suara
           </button>
+          <div className="axo-ringtones" role="radiogroup" aria-label="Nada dering">
+            {RINGTONES.map((tone) => (
+              <div
+                key={tone.id}
+                className="axo-ringtone"
+                data-active={settings.ringtone === tone.id}
+              >
+                <button
+                  type="button"
+                  className="axo-ringtone-play"
+                  aria-label={`Dengarkan ${tone.name}`}
+                  onClick={() => previewRingtone(tone.id)}
+                >
+                  <Play size={12} />
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.ringtone === tone.id}
+                  className="axo-ringtone-name"
+                  onClick={() => onChange({ ringtone: tone.id })}
+                >
+                  {tone.name}
+                </button>
+                <span className="axo-ringtone-lic">
+                  {tone.credit ? `${tone.credit} · ${tone.licence}` : tone.licence}
+                </span>
+              </div>
+            ))}
+          </div>
           <label>
             <input
               type="checkbox"

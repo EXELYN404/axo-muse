@@ -35,6 +35,7 @@ describe("settings", () => {
       historyOpenHint: false,
       pipecatUrl: "http://x",
       voice: "ardi",
+      ringtone: "opening",
       autoIncoming: false,
       bargeIn: false,
     };
