@@ -598,6 +598,28 @@ describe("accounts", () => {
     expect(replaced.payload.account.devices.active).toBe(2);
   });
 
+  it("slows a password guessing loop down", async () => {
+    const env = envWith();
+    await registerUser(env);
+    let last = 0;
+    for (let attempt = 0; attempt < 9; attempt += 1) {
+      const { status } = await signIn(env, {
+        email: "rina@example.com",
+        password: `salah-${attempt}`,
+        device_id: DEVICE,
+      });
+      last = status;
+    }
+    expect(last).toBe(429);
+    const blocked = await signIn(env, {
+      email: "rina@example.com",
+      password: "rahasia123",
+      device_id: DEVICE,
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.payload.code).toBe("TOO_MANY_ATTEMPTS");
+  });
+
   it("grants Pro only with the admin token", async () => {
     const env = envWith({ AXO_ADMIN_TOKEN: "admin-secret" });
     await registerUser(env);

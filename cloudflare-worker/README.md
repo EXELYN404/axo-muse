@@ -44,6 +44,9 @@ Axo Pro to a second device.
   60 days. Signing out deletes the token and frees the device slot.
 - `user:<email>` holds the account: name, email, password hash, tier, expiry,
   order id and the device list.
+- Eight wrong passwords for one email answer `429 TOO_MANY_ATTEMPTS` for ten
+  minutes. The counter lives in KV under `fail:<email>` and expires on its own,
+  so nobody is locked out for good.
 - A Pro account may sign in on two devices. A third device gets
   `409 DEVICE_LIMIT_REACHED` with the current devices; sending
   `replace_oldest_device: true` drops the least recently seen one and lets the
@@ -121,7 +124,7 @@ stays a fallback: FreeLLMAPI carries normal traffic.
 ## Tests
 
 ```bash
-npm test            # 28 tests: claims, Trakteer paging, 409, 402, accounts, proxy gates
+npm test            # 29 tests: claims, Trakteer paging, 409, 402, accounts, proxy gates
 npm run typecheck
 npm run dry-run     # bundles the Worker without deploying
 ```

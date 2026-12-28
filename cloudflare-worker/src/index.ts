@@ -246,6 +246,27 @@ async function register(request: Request, env: Env): Promise<Response> {
   });
 }
 
+const LOGIN_FAIL_LIMIT = 8;
+const LOGIN_FAIL_WINDOW = 600;
+
+/**
+ * A password guess costs a PBKDF2 run, but a bot can still try in parallel.
+ * Counting misses per email in KV keeps the cost of guessing bounded without
+ * ever locking a person out for good: the counter expires on its own.
+ */
+async function loginBlocked(env: Env, email: string): Promise<boolean> {
+  const raw = await env.AXO_LICENSES.get(`fail:${email}`);
+  return Number(raw ?? "0") >= LOGIN_FAIL_LIMIT;
+}
+
+async function noteLoginFailure(env: Env, email: string): Promise<void> {
+  const raw = await env.AXO_LICENSES.get(`fail:${email}`);
+  const next = (Number(raw ?? "0") || 0) + 1;
+  await env.AXO_LICENSES.put(`fail:${email}`, String(next), {
+    expirationTtl: LOGIN_FAIL_WINDOW,
+  });
+}
+
 async function login(request: Request, env: Env): Promise<Response> {
   const body = await readJson<LoginBody>(request);
   const email = normalizeEmail(body?.email ?? "");
@@ -257,10 +278,21 @@ async function login(request: Request, env: Env): Promise<Response> {
   if (!deviceValid(deviceId)) {
     return fail(400, "device_required", "send the device id Axo shows in Settings");
   }
+  if (await loginBlocked(env, email)) {
+    return json(
+      {
+        error: "too many wrong passwords; wait ten minutes and try again",
+        code: "TOO_MANY_ATTEMPTS",
+      },
+      429,
+    );
+  }
   const account = await env.AXO_LICENSES.get<Account>(accountKey(email), "json");
   if (!account || !(await verifyPassword(password, account.password))) {
+    await noteLoginFailure(env, email);
     return fail(401, "INVALID_CREDENTIALS", "email or password is wrong");
   }
+  await env.AXO_LICENSES.delete(`fail:${email}`);
   const now = Math.floor(Date.now() / 1000);
   const outcome = admitDevice(
     account,
