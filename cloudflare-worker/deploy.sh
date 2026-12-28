@@ -61,11 +61,20 @@ done
 
 npx wrangler deploy
 
-URL="$(npx wrangler deployments list 2>/dev/null | grep -oE 'https://[a-z0-9.-]+workers\.dev' | head -1 || true)"
-if [ -z "$URL" ] && have AXO_WORKER_URL; then URL="$AXO_WORKER_URL"; fi
+URL="${AXO_WORKER_URL:-}"
+if [ -z "$URL" ]; then
+  SUBDOMAIN="$(curl -fsS -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["subdomain"])' 2>/dev/null || true)"
+  [ -n "$SUBDOMAIN" ] && URL="https://axo-licenses.$SUBDOMAIN.workers.dev"
+fi
 [ -n "$URL" ] || die "deployed, but the workers.dev URL was not detected; rerun with AXO_WORKER_URL=..."
 
-curl -fsS "$URL/health" >/dev/null || die "worker deployed but /health did not answer"
+for attempt in 1 2 3 4 5 6 7 8; do
+  if curl -fsS --max-time 10 "$URL/health" >/dev/null; then break; fi
+  [ "$attempt" = "8" ] && die "worker deployed but /health did not answer"
+  sleep 5
+done
 PUBLIC_KEY="$(curl -fsS "$URL/public-key" | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')"
 echo "worker live at $URL"
 echo "claim public key: $PUBLIC_KEY"

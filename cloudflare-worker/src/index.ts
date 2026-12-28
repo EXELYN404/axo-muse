@@ -13,7 +13,7 @@
 //!   POST /v1/chat/completions    BeatAPI Pro proxy (valid claim required)
 //!   POST /beatapi/probe          admin check of BEATAPI_KEY validity
 
-import { beatapiBase, beatapiConfigured, probeKey } from "./beatapi";
+import { beatapiBase, beatapiConfigured, freeModelIds, isFreeModel, paidModelIds, probeKey } from "./beatapi";
 import { publicKeyHex, seedFrom, signClaim, verifyClaim, type Claim } from "./claims";
 import { amountIdr, bindsDevice, findSupport, isSettled, normalize } from "./trakteer";
 
@@ -188,6 +188,37 @@ async function claimStatus(request: Request, env: Env): Promise<Response> {
   });
 }
 
+function withCors(headers: Headers): Headers {
+  for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
+  return headers;
+}
+
+async function callBeatapi(env: Env, path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${env.BEATAPI_KEY?.trim()}`);
+  headers.delete("x-axo-claim");
+  headers.delete("host");
+  return fetch(`${beatapiBase(env)}${path}`, { ...init, headers });
+}
+
+async function listModels(env: Env): Promise<{ ok: boolean; ids: string[]; paid: string[]; payload: unknown }> {
+  try {
+    const response = await callBeatapi(env, "/v1/models", {
+      method: "GET",
+      headers: { accept: "application/json" },
+    });
+    const payload = (await response.json()) as unknown;
+    return { ok: response.ok, ids: freeModelIds(payload), paid: paidModelIds(payload), payload };
+  } catch {
+    return { ok: false, ids: [], paid: [], payload: null };
+  }
+}
+
+/**
+ * Only free models reach the person's chat. The token is already scoped to them
+ * upstream, but a top-up would silently unlock paid ids, so the Worker checks
+ * every request instead of trusting the scope.
+ */
 async function proxyBeatapi(request: Request, env: Env, path: string): Promise<Response> {
   if (!beatapiConfigured(env)) {
     return fail(
@@ -199,15 +230,44 @@ async function proxyBeatapi(request: Request, env: Env, path: string): Promise<R
   if (!(await requireClaim(request, env))) {
     return fail(401, "claim_required", "send a valid Axo Pro claim in x-axo-claim");
   }
-  const base = beatapiBase(env);
-  const upstream = new Request(`${base}${path}`, request);
-  const headers = new Headers(upstream.headers);
-  headers.set("authorization", `Bearer ${env.BEATAPI_KEY?.trim()}`);
-  headers.delete("x-axo-claim");
-  headers.delete("host");
-  const response = await fetch(new Request(upstream, { headers }));
-  const out = new Headers(response.headers);
-  for (const [key, value] of Object.entries(CORS)) out.set(key, value);
+
+  if (path === "/v1/models") {
+    const models = await listModels(env);
+    if (!models.ok) {
+      return fail(502, "beatapi_unreachable", "BeatAPI did not answer the model list");
+    }
+    const payload = models.payload as { data?: unknown[] } | null;
+    const free = Array.isArray(payload?.data)
+      ? payload.data.filter((row) => isFreeModel((row as { id?: unknown })?.id))
+      : [];
+    return json({ object: "list", data: free, free_only: true });
+  }
+
+  const body = await request.text();
+  let parsed: { model?: unknown } | null = null;
+  try {
+    parsed = body ? (JSON.parse(body) as { model?: unknown }) : null;
+  } catch {
+    return fail(400, "bad_request", "the chat body is not valid JSON");
+  }
+  const model = typeof parsed?.model === "string" ? parsed.model.trim() : "";
+  if (!model) return fail(400, "model_required", "name a model in the chat body");
+  if (!isFreeModel(model)) {
+    const models = await listModels(env);
+    const allowed = models.ids.join(", ") || "deepseek-v4.1-flash-free";
+    return fail(
+      403,
+      "paid_model_blocked",
+      `Axo only routes free models on BeatAPI. Use one of: ${allowed}`,
+    );
+  }
+
+  const response = await callBeatapi(env, "/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream, application/json" },
+    body,
+  });
+  const out = withCors(new Headers(response.headers));
   return new Response(response.body, { status: response.status, headers: out });
 }
 
@@ -239,6 +299,7 @@ export default {
         verifier: Boolean(seedFrom(env)),
         trakteer: Boolean(env.TRAKTEER_API_KEY?.trim()),
         beatapi: beatapiConfigured(env),
+        beatapi_free_only: true,
       });
     }
     if (route === "/public-key") {

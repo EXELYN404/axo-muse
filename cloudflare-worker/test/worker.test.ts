@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index";
 import { publicKeyHex, signClaim, verifyClaim } from "../src/claims";
 import { findSupport, parseSupports, pageDecision } from "../src/trakteer";
-import { probeKey } from "../src/beatapi";
+import { beatapiBase, freeModelIds, isFreeModel, paidModelIds, probeKey } from "../src/beatapi";
 
 const SEED = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const DEVICE = "AXO-7F3C-21B9";
@@ -41,6 +41,19 @@ function mockTrakteer(pages: Record<number, unknown[]>) {
     const rows = pages[page] ?? [];
     return new Response(JSON.stringify({ result: { supports: rows } }), { status: 200 });
   }) as typeof fetch;
+}
+
+async function activeClaim(): Promise<string> {
+  const seed = Uint8Array.from(Buffer.from(SEED, "hex"));
+  const claim = await signClaim(seed, {
+    device_id: DEVICE,
+    order_id: "TRK-2026-0001",
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    amount_idr: 40000,
+    key_id: "axo-claim-1",
+    supporter_email: null,
+  } as never);
+  return Buffer.from(JSON.stringify(claim)).toString("base64");
 }
 
 function envWith(overrides: Partial<Env> = {}): Env {
@@ -266,6 +279,117 @@ describe("beatapi", () => {
     const env = envWith({ BEATAPI_KEY: "k", BEATAPI_BASE_URL: "https://beat.example" });
     const response = await worker.fetch(new Request("https://axo.test/v1/models"), env);
     expect(response.status).toBe(401);
+  });
+
+  it("trims a pasted endpoint back to the api root", () => {
+    expect(beatapiBase({ BEATAPI_BASE_URL: "https://api.beatapi.io/v1/usage" })).toBe("https://api.beatapi.io");
+    expect(beatapiBase({ BEATAPI_BASE_URL: "https://api.beatapi.io/v1/" })).toBe("https://api.beatapi.io");
+    expect(beatapiBase({ BEATAPI_BASE_URL: "https://api.beatapi.io" })).toBe("https://api.beatapi.io");
+    expect(beatapiBase({})).toBeNull();
+  });
+
+  it("separates free models from paid ones", () => {
+    const payload = {
+      data: [{ id: "deepseek-v4.1-flash-free" }, { id: "glm-5.3-flash-free" }, { id: "gpt-4o-mini" }],
+    };
+    expect(isFreeModel("kimi-k3.2-flash-free")).toBe(true);
+    expect(isFreeModel("gpt-4o-mini")).toBe(false);
+    expect(freeModelIds(payload)).toEqual(["deepseek-v4.1-flash-free", "glm-5.3-flash-free"]);
+    expect(paidModelIds(payload)).toEqual(["gpt-4o-mini"]);
+  });
+
+  it("lists only free models to the app", async () => {
+    const env = envWith({ BEATAPI_KEY: "k", BEATAPI_BASE_URL: "https://api.beatapi.io/v1/usage" });
+    const claim = await activeClaim();
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      expect(String(input)).toBe("https://api.beatapi.io/v1/models");
+      return new Response(
+        JSON.stringify({ data: [{ id: "deepseek-v4.1-flash-free" }, { id: "gpt-4o-mini" }] }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    try {
+      const response = await worker.fetch(
+        new Request("https://axo.test/v1/models", { headers: { "x-axo-claim": claim } }),
+        env,
+      );
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as { data: { id: string }[]; free_only: boolean };
+      expect(payload.free_only).toBe(true);
+      expect(payload.data.map((row) => row.id)).toEqual(["deepseek-v4.1-flash-free"]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("refuses a paid model without calling upstream", async () => {
+    const env = envWith({ BEATAPI_KEY: "k", BEATAPI_BASE_URL: "https://api.beatapi.io" });
+    const claim = await activeClaim();
+    const original = globalThis.fetch;
+    let called = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/models")) {
+        called += 1;
+        return new Response(JSON.stringify({ data: [{ id: "glm-5.3-flash-free" }] }), { status: 200 });
+      }
+      called += 100;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    try {
+      const response = await worker.fetch(
+        new Request("https://axo.test/v1/chat/completions", {
+          method: "POST",
+          headers: { "x-axo-claim": claim, "content-type": "application/json" },
+          body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: "hi" }] }),
+        }),
+        env,
+      );
+      expect(response.status).toBe(403);
+      const payload = (await response.json()) as { code: string; error: string };
+      expect(payload.code).toBe("paid_model_blocked");
+      expect(payload.error).toContain("glm-5.3-flash-free");
+      expect(called).toBe(1);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("forwards a free model with the worker key and no claim header", async () => {
+    const env = envWith({ BEATAPI_KEY: "secret-key", BEATAPI_BASE_URL: "https://api.beatapi.io" });
+    const claim = await activeClaim();
+    const original = globalThis.fetch;
+    let seen: { url: string; auth: string | null; claim: string | null; body: string } | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seen = {
+        url: String(input),
+        auth: headers.get("authorization"),
+        claim: headers.get("x-axo-claim"),
+        body: String(init?.body ?? ""),
+      };
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const response = await worker.fetch(
+        new Request("https://axo.test/v1/chat/completions", {
+          method: "POST",
+          headers: { "x-axo-claim": claim, "content-type": "application/json" },
+          body: JSON.stringify({ model: "deepseek-v4.1-flash-free", messages: [{ role: "user", content: "hi" }] }),
+        }),
+        env,
+      );
+      expect(response.status).toBe(200);
+      expect(seen).not.toBeNull();
+      const call = seen as unknown as { url: string; auth: string | null; claim: string | null; body: string };
+      expect(call.url).toBe("https://api.beatapi.io/v1/chat/completions");
+      expect(call.auth).toBe("Bearer secret-key");
+      expect(call.claim).toBeNull();
+      expect(JSON.parse(call.body).model).toBe("deepseek-v4.1-flash-free");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it("probes a working key and reports the model count", async () => {

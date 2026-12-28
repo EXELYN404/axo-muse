@@ -11,10 +11,18 @@ export type Probe = {
   error?: string;
 };
 
+/**
+ * The proxy appends `/v1/...` itself, so a pasted endpoint such as
+ * `https://api.beatapi.io/v1/usage` is trimmed back to its root.
+ */
 export function beatapiBase(env: { BEATAPI_BASE_URL?: string }): string | null {
   const raw = env.BEATAPI_BASE_URL?.trim();
   if (!raw) return null;
-  return raw.replace(/\/+$/, "");
+  return raw
+    .replace(/\/+$/, "")
+    .replace(/\/v1\/usage$/i, "")
+    .replace(/\/v1$/i, "")
+    .replace(/\/+$/, "");
 }
 
 export function beatapiConfigured(env: {
@@ -64,4 +72,30 @@ export async function probeKey(
   const models = await attempt("/models");
   if (models.ok || models.status !== 404) return models;
   return attempt("/v1/models");
+}
+
+/// Free models carry a `-free` suffix upstream. The token is scoped to them, but
+/// a future top-up would unlock paid ids, so the Worker refuses anything else.
+export const FREE_SUFFIX = /-free$/i;
+
+export function isFreeModel(id: unknown): boolean {
+  return typeof id === "string" && FREE_SUFFIX.test(id.trim());
+}
+
+export function freeModelIds(payload: unknown): string[] {
+  const data = (payload as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((row) => (row as { id?: unknown })?.id)
+    .filter(isFreeModel)
+    .map((id) => String(id).trim());
+}
+
+export function paidModelIds(payload: unknown): string[] {
+  const data = (payload as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((row) => (row as { id?: unknown })?.id)
+    .filter((id) => typeof id === "string" && id.trim() && !isFreeModel(id))
+    .map((id) => String(id).trim());
 }

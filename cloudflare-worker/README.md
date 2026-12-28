@@ -27,30 +27,33 @@ supports), requires the device id inside the support message, requires at least
 Rp 40.000, and binds the order to the first device that claims it. A second
 device gets `409 already_claimed`.
 
-## First deployment
+## Deployment
+
+`deploy.sh` does the whole first run and every redeploy. Export the secrets, run
+it, and it creates the KV namespace, pushes the secrets, deploys, checks
+`/health`, then pins `AXO_CLAIM_PUBLIC_KEY` and `AXO_VERIFIER_URL` as repository
+variables so the release builds carry them:
 
 ```bash
 cd cloudflare-worker
 npm ci
-npx wrangler login                       # once per machine
-npx wrangler kv namespace create AXO_LICENSES
-# paste the returned id into wrangler.toml -> kv_namespaces.id
-npx wrangler secret put TRAKTEER_API_KEY # creator key from Trakteer
-npx wrangler secret put AXO_CLAIM_SEED   # openssl rand -hex 32
-npx wrangler secret put AXO_ADMIN_TOKEN  # openssl rand -hex 16
-npx wrangler deploy
+export CLOUDFLARE_API_TOKEN=...      # Workers Scripts:Edit + Workers KV Storage:Edit
+export CLOUDFLARE_ACCOUNT_ID=...
+export TRAKTEER_API_KEY=...          # creator key from Trakteer
+export BEATAPI_KEY=...               # optional, for the Pro proxy
+export AXO_CLAIM_SEED=$(openssl rand -hex 32)
+./deploy.sh --dry-run                # validates the bundle, needs no token
+./deploy.sh
 ```
 
-Then pin the public half into the client and CI:
+`AXO_CLAIM_SEED` may instead be read from `AXO_CLAIM_SEED_FILE`, and
+`AXO_ADMIN_TOKEN` is pushed when it is set. Keep the seed somewhere safe: it is
+the only key that can mint passes, and a new seed invalidates every pinned
+`AXO_CLAIM_PUBLIC_KEY`.
 
-```bash
-curl -s https://axo-licenses.<account>.workers.dev/public-key
-# {"key_id":"axo-claim-1","public_key":"..."}
-```
-
-Set `AXO_CLAIM_PUBLIC_KEY` to that hex and `AXO_VERIFIER_URL` to the Worker
-origin wherever the engine runs. Without both, the client stays on the free
-tier.
+The script prints the deployed origin and the claim public key. Without
+`AXO_CLAIM_PUBLIC_KEY` and `AXO_VERIFIER_URL` in the build, the client stays on
+the free tier.
 
 ## BeatAPI Pro
 
@@ -67,6 +70,21 @@ The probe answers `{ok, status, models, base_url, error?}` and never echoes the
 key. While `BEATAPI_KEY` or `BEATAPI_BASE_URL` is empty the proxy answers
 `503 beatapi_not_configured`, which is the signal for the client to keep routing
 Axo Pro traffic through FreeLLMAPI.
+
+`BEATAPI_BASE_URL` is the API root (`https://api.beatapi.io`); a pasted endpoint
+such as `.../v1/usage` is trimmed back to the root automatically.
+
+### Free models only
+
+The proxy never forwards a paid model. `GET /v1/models` returns only ids ending
+in `-free`, and `POST /v1/chat/completions` answers
+`403 paid_model_blocked` with the allowed list for anything else, before any
+upstream call. The token is already scoped to free models upstream, but a
+top-up would silently unlock paid ids, so the Worker checks each request rather
+than trusting the scope. `/health` reports `beatapi_free_only: true`.
+
+Free models allow one successful request per minute per account, so the proxy
+stays a fallback: FreeLLMAPI carries normal traffic.
 
 ## Tests
 
