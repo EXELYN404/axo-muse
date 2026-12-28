@@ -1,0 +1,435 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { ModeId } from "../../shared/types";
+import { api } from "./api";
+import { createSession, newMessage, saveMessage } from "./history";
+import type { Settings } from "./settings";
+import { appendDelta, readSSE } from "./stream";
+
+export type CallPhase = "idle" | "incoming" | "dialing" | "ringing" | "connected" | "ended";
+export type CallActivity = "listening" | "thinking" | "speaking";
+export type CallDirection = "outgoing" | "incoming";
+
+export type CallState = {
+  phase: CallPhase;
+  direction: CallDirection;
+  activity: CallActivity;
+  reason: string;
+  title: string;
+  seconds: number;
+  muted: boolean;
+  captions: boolean;
+  minimized: boolean;
+  caption: string;
+  lastReply: string;
+  error: string;
+};
+
+export type CallEvent =
+  | { type: "dial"; reason?: string }
+  | { type: "incoming"; reason: string; title?: string }
+  | { type: "ring" }
+  | { type: "connect" }
+  | { type: "accept" }
+  | { type: "reject" }
+  | { type: "remind" }
+  | { type: "activity"; activity: CallActivity }
+  | { type: "tick" }
+  | { type: "caption"; text: string }
+  | { type: "reply"; text: string }
+  | { type: "error"; text: string }
+  | { type: "toggleMute" }
+  | { type: "toggleCaptions" }
+  | { type: "minimize" }
+  | { type: "restore" }
+  | { type: "end" }
+  | { type: "dismiss" };
+
+export const idleCall: CallState = {
+  phase: "idle",
+  direction: "outgoing",
+  activity: "listening",
+  reason: "",
+  title: "",
+  seconds: 0,
+  muted: false,
+  captions: true,
+  minimized: false,
+  caption: "",
+  lastReply: "",
+  error: "",
+};
+
+const live: CallPhase[] = ["dialing", "ringing", "connected"];
+
+export function reduceCall(state: CallState, event: CallEvent): CallState {
+  switch (event.type) {
+    case "dial":
+      if (state.phase !== "idle" && state.phase !== "ended") return state;
+      return { ...idleCall, phase: "dialing", direction: "outgoing", reason: event.reason ?? "" };
+    case "incoming":
+      if (state.phase !== "idle" && state.phase !== "ended") return state;
+      return {
+        ...idleCall,
+        phase: "incoming",
+        direction: "incoming",
+        reason: event.reason,
+        title: event.title ?? "",
+      };
+    case "ring":
+      return state.phase === "dialing" ? { ...state, phase: "ringing" } : state;
+    case "connect":
+    case "accept":
+      if (!["dialing", "ringing", "incoming"].includes(state.phase)) return state;
+      return { ...state, phase: "connected", seconds: 0, activity: "listening", minimized: false };
+    case "reject":
+    case "remind":
+      return state.phase === "incoming" ? { ...idleCall } : state;
+    case "activity":
+      return state.phase === "connected" ? { ...state, activity: event.activity } : state;
+    case "tick":
+      return state.phase === "connected" ? { ...state, seconds: state.seconds + 1 } : state;
+    case "caption":
+      return { ...state, caption: event.text };
+    case "reply":
+      return { ...state, lastReply: event.text, caption: event.text };
+    case "error":
+      return { ...state, error: event.text };
+    case "toggleMute":
+      return state.phase === "connected" ? { ...state, muted: !state.muted } : state;
+    case "toggleCaptions":
+      return { ...state, captions: !state.captions };
+    case "minimize":
+      return state.phase === "connected" ? { ...state, minimized: true } : state;
+    case "restore":
+      return { ...state, minimized: false };
+    case "end":
+      return live.includes(state.phase)
+        ? { ...state, phase: "ended", activity: "listening", minimized: false, caption: "" }
+        : state;
+    case "dismiss":
+      return state.phase === "ended" ? { ...idleCall } : state;
+    default:
+      return state;
+  }
+}
+
+type RecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+};
+
+type RecognitionCtor = new () => RecognitionLike;
+
+function recognitionCtor(): RecognitionCtor | null {
+  const scope = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
+}
+
+export type CallController = {
+  state: CallState;
+  level: number;
+  pulse: number;
+  dictating: boolean;
+  dial: () => void;
+  incoming: (reason: string, title?: string) => void;
+  accept: () => void;
+  reject: () => void;
+  remind: () => void;
+  end: () => void;
+  dismiss: () => void;
+  minimize: () => void;
+  restore: () => void;
+  toggleMute: () => void;
+  toggleCaptions: () => void;
+  dictate: () => void;
+  replay: () => void;
+  ask: (text: string) => void;
+};
+
+const GREETING = "Halo, saya Axo. Ada yang bisa saya bantu?";
+
+export function useVoiceCall({ settings, mode }: { settings: Settings; mode: ModeId }): CallController {
+  const [state, dispatch] = useReducer(reduceCall, idleCall);
+  const [level, setLevel] = useState(0);
+  const [pulse, setPulse] = useState(0);
+  const [dictating, setDictating] = useState(false);
+  const sessionRef = useRef<string | null>(null);
+  const historyRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<RecognitionLike | null>(null);
+  const greetedRef = useRef(false);
+  const speakRef = useRef<(text: string) => void>(() => undefined);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const speak = useCallback((text: string) => {
+    const line = text.trim();
+    if (!line) return;
+    dispatch({ type: "reply", text: line });
+    const synth = window.speechSynthesis;
+    if (!synth) {
+      dispatch({ type: "activity", activity: "listening" });
+      return;
+    }
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(line.slice(0, 900));
+    utterance.lang = "id-ID";
+    utterance.rate = 1.03;
+    const indonesian = synth.getVoices().find((voice) => voice.lang?.toLowerCase().startsWith("id"));
+    if (indonesian) utterance.voice = indonesian;
+    utterance.onstart = () => dispatch({ type: "activity", activity: "speaking" });
+    utterance.onboundary = () => setPulse((value) => value + 1);
+    utterance.onend = () => {
+      setPulse(0);
+      dispatch({ type: "activity", activity: "listening" });
+    };
+    utterance.onerror = () => dispatch({ type: "activity", activity: "listening" });
+    synth.speak(utterance);
+  }, []);
+
+  speakRef.current = speak;
+
+  const ask = useCallback(
+    async (text: string) => {
+      const value = text.trim();
+      if (!value) return;
+      dispatch({ type: "caption", text: value });
+      dispatch({ type: "activity", activity: "thinking" });
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      try {
+        if (!sessionRef.current) {
+          const session = await createSession(mode, "Voice call");
+          sessionRef.current = session.id;
+        }
+        const sessionId = sessionRef.current;
+        void saveMessage(newMessage(sessionId, "user", mode, value));
+        const turns: Array<{ role: "user" | "assistant"; content: string }> = [
+          ...historyRef.current,
+          { role: "user", content: value },
+        ];
+        historyRef.current = turns.slice(-12);
+        const response = await api.openChat(
+          {
+            session_id: sessionId,
+            mode,
+            execution: settings.execution,
+            strategy: settings.strategy,
+            messages: historyRef.current,
+          },
+          controller.signal,
+        );
+        if (!response.ok) throw new Error(`Mesin Axo menolak permintaan (${response.status}).`);
+        let content = "";
+        for await (const event of readSSE(response, controller.signal)) {
+          if (!event.data || event.data === "[DONE]") continue;
+          let payload: {
+            text?: string;
+            error?: { message?: string };
+            choices?: Array<{ delta?: { content?: string } }>;
+          };
+          try {
+            payload = JSON.parse(event.data);
+          } catch {
+            continue;
+          }
+          if (event.event === "error" || payload.error?.message) {
+            throw new Error(payload.error?.message ?? "Axo menghentikan jawaban.");
+          }
+          const delta = payload.text ?? payload.choices?.[0]?.delta?.content;
+          if (delta) content = appendDelta(content, delta);
+          if (event.event === "done") break;
+        }
+        const reply = content.trim();
+        if (!reply) throw new Error("Axo tidak mengirim jawaban.");
+        const withReply: Array<{ role: "user" | "assistant"; content: string }> = [
+          ...historyRef.current,
+          { role: "assistant", content: reply },
+        ];
+        historyRef.current = withReply.slice(-12);
+        void saveMessage(newMessage(sessionId, "assistant", mode, reply));
+        speakRef.current(reply);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : "Axo tidak bisa dihubungi.";
+        dispatch({ type: "error", text: message });
+        dispatch({ type: "activity", activity: "listening" });
+      }
+    },
+    [mode, settings.execution, settings.strategy],
+  );
+
+  const dictate = useCallback(() => {
+    const existing = recognitionRef.current;
+    if (existing) {
+      existing.stop();
+      return;
+    }
+    const Recognition = recognitionCtor();
+    if (!Recognition) {
+      dispatch({ type: "error", text: "Dikte suara tidak tersedia di perangkat ini. Gunakan Ketik." });
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = "id-ID";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from({ length: event.results.length }, (_, index) => event.results[index])
+        .map((result) => result[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (transcript) void ask(transcript);
+    };
+    recognition.onerror = () => {
+      dispatch({ type: "error", text: "Suara tidak tertangkap. Coba lagi atau pakai Ketik." });
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setDictating(false);
+    };
+    recognitionRef.current = recognition;
+    setDictating(true);
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setDictating(false);
+    }
+  }, [ask]);
+
+  // Dialling reaches the ringing stage after a short, believable pause.
+  useEffect(() => {
+    if (state.phase !== "dialing") return;
+    void api.voiceStatus(settings.pipecatUrl || undefined).catch(() => undefined);
+    const timer = window.setTimeout(() => dispatch({ type: "ring" }), 1500);
+    return () => window.clearTimeout(timer);
+  }, [state.phase, settings.pipecatUrl]);
+
+  useEffect(() => {
+    if (state.phase !== "ringing") return;
+    const timer = window.setTimeout(() => dispatch({ type: "connect" }), 1700);
+    return () => window.clearTimeout(timer);
+  }, [state.phase]);
+
+  useEffect(() => {
+    if (state.phase !== "connected") return;
+    const timer = window.setInterval(() => dispatch({ type: "tick" }), 1000);
+    return () => window.clearInterval(timer);
+  }, [state.phase]);
+
+  // Axo answers an outgoing call with a greeting, then waits.
+  useEffect(() => {
+    if (state.phase !== "connected") {
+      greetedRef.current = false;
+      return;
+    }
+    if (state.direction !== "outgoing" || greetedRef.current) return;
+    greetedRef.current = true;
+    const timer = window.setTimeout(() => speakRef.current(GREETING), 320);
+    return () => window.clearTimeout(timer);
+  }, [state.phase, state.direction]);
+
+  useEffect(() => {
+    if (state.phase !== "ended") return;
+    const timer = window.setTimeout(() => dispatch({ type: "dismiss" }), 2400);
+    return () => window.clearTimeout(timer);
+  }, [state.phase]);
+
+  // An incoming call buzzes like a phone on the desk.
+  useEffect(() => {
+    if (state.phase !== "incoming") return;
+    const buzz = () => navigator.vibrate?.([0, 420, 240, 420]);
+    buzz();
+    const timer = window.setInterval(buzz, 2800);
+    return () => {
+      window.clearInterval(timer);
+      navigator.vibrate?.(0);
+    };
+  }, [state.phase]);
+
+  // The ring around the mascot follows the microphone, so the person can see
+  // that Axo hears them. Without a microphone the UI keeps its idle breathing.
+  useEffect(() => {
+    if (state.phase !== "connected" || state.muted) {
+      setLevel(0);
+      return;
+    }
+    let cancelled = false;
+    let frame = 0;
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
+    const start = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (cancelled) return;
+        context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        context.createMediaStreamSource(stream).connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (const sample of data) {
+            const value = (sample - 128) / 128;
+            sum += value * value;
+          }
+          setLevel(Math.min(1, Math.sqrt(sum / data.length) * 4.5));
+          frame = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch {
+        setLevel(0);
+      }
+    };
+    void start();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      stream?.getTracks().forEach((track) => track.stop());
+      void context?.close().catch(() => undefined);
+      setLevel(0);
+    };
+  }, [state.phase, state.muted]);
+
+  // Leaving a call stops every side effect it owns.
+  useEffect(() => {
+    if (state.phase === "connected" || state.phase === "dialing" || state.phase === "ringing") return;
+    window.speechSynthesis?.cancel();
+    abortRef.current?.abort();
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setDictating(false);
+    setPulse(0);
+  }, [state.phase]);
+
+  const actions = {
+    dial: () => dispatch({ type: "dial" }),
+    incoming: (reason: string, title?: string) => dispatch({ type: "incoming", reason, title }),
+    accept: () => dispatch({ type: "accept" }),
+    reject: () => dispatch({ type: "reject" }),
+    remind: () => dispatch({ type: "remind" }),
+    end: () => dispatch({ type: "end" }),
+    dismiss: () => dispatch({ type: "dismiss" }),
+    minimize: () => dispatch({ type: "minimize" }),
+    restore: () => dispatch({ type: "restore" }),
+    toggleMute: () => dispatch({ type: "toggleMute" }),
+    toggleCaptions: () => dispatch({ type: "toggleCaptions" }),
+    replay: () => speakRef.current(stateRef.current.lastReply),
+    ask: (text: string) => void ask(text),
+  };
+
+  return { state, level, pulse, dictating, dictate, ...actions };
+}
