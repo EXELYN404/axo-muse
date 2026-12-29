@@ -70,7 +70,7 @@ async fn status_lists_providers_and_routing_strategies() {
     let (status, body) = call(&harness.app, "GET", "/api/freellmapi/status", None).await;
     assert_eq!(status, StatusCode::OK);
     let value: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(value["providers"].as_array().unwrap().len(), 8);
+    assert_eq!(value["providers"].as_array().unwrap().len(), 9);
     assert_eq!(value["routing"].as_array().unwrap().len(), 4);
     assert_eq!(value["mode"], "zero-setup");
     assert!(value["potential_token_budget"].as_i64().unwrap() >= 7_000_000_000);

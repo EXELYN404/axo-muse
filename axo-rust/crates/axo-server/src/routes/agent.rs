@@ -104,15 +104,29 @@ pub struct AddKeyBody {
     pub key: String,
     #[serde(default)]
     pub label: String,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub model_id: String,
 }
 
 pub async fn add_key(
     State(state): State<AppState>,
     Json(body): Json<AddKeyBody>,
 ) -> Result<Json<Value>, ApiError> {
+    let base_url = if body.base_url.trim().is_empty() {
+        None
+    } else {
+        Some(body.base_url.as_str())
+    };
+    let model_id = if body.model_id.trim().is_empty() {
+        None
+    } else {
+        Some(body.model_id.as_str())
+    };
     let key = state
         .engine
-        .add_key(&body.platform, &body.key, &body.label)
+        .add_key(&body.platform, &body.key, &body.label, base_url, model_id)
         .map_err(|error| ApiError::bad_request(format!("{error:#}")))?;
     Ok(Json(json!({ "key": key })))
 }

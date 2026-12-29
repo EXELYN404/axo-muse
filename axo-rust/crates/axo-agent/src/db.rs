@@ -179,6 +179,7 @@ const PROVIDERS: &[(&str, &str, &str, bool, i64)] = &[
     ("mistral", "Mistral", "https://api.mistral.ai/v1/chat/completions", false, 1_000_000_000),
     ("together", "Together", "https://api.together.xyz/v1/chat/completions", false, 1_000_000_000),
     ("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1/chat/completions", false, 1_000_000_000),
+    ("custom", "Custom (BYOK)", "https://api.openai.com/v1/chat/completions", false, 1_000_000_000),
 ];
 
 pub fn now_ms() -> i64 {
@@ -195,6 +196,8 @@ impl Db {
         }
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch(SCHEMA)?;
+        let _ = conn.execute("ALTER TABLE api_keys ADD COLUMN base_url TEXT", []);
+        let _ = conn.execute("ALTER TABLE api_keys ADD COLUMN model_id TEXT", []);
         let secrets = SecretBox::load_or_create(&path.with_file_name("axo.key"))?;
         let db = Self {
             conn: Mutex::new(conn),
@@ -208,6 +211,8 @@ impl Db {
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
+        let _ = conn.execute("ALTER TABLE api_keys ADD COLUMN base_url TEXT", []);
+        let _ = conn.execute("ALTER TABLE api_keys ADD COLUMN model_id TEXT", []);
         let dir = std::env::temp_dir().join(format!(
             "axo-agent-key-{}-{}",
             std::process::id(),
@@ -330,7 +335,14 @@ impl Db {
         Ok(rows)
     }
 
-    pub fn add_key(&self, platform: &str, secret: &str, label: &str) -> Result<KeyRow> {
+    pub fn add_key(
+        &self,
+        platform: &str,
+        secret: &str,
+        label: &str,
+        base_url: Option<&str>,
+        model_id: Option<&str>,
+    ) -> Result<KeyRow> {
         if !self.providers()?.iter().any(|provider| provider.id == platform) {
             anyhow::bail!("unknown provider `{platform}`");
         }
@@ -338,12 +350,17 @@ impl Db {
             anyhow::bail!("that key looks too short");
         }
         let sealed = self.secrets.seal(secret.trim())?;
+        let base_url = base_url.map(str::trim).filter(|value| !value.is_empty());
+        let model_id = model_id.map(str::trim).filter(|value| !value.is_empty());
+        if platform == "custom" && model_id.is_none() {
+            anyhow::bail!("a model id is required for a custom endpoint");
+        }
         let id = {
             let conn = self.conn.lock().unwrap();
             conn.execute(
-                "INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'ready')",
-                params![platform, label, sealed.ciphertext, sealed.iv, sealed.auth_tag],
+                "INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, base_url, model_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'ready', ?6, ?7)",
+                params![platform, label, sealed.ciphertext, sealed.iv, sealed.auth_tag, base_url, model_id],
             )?;
             conn.last_insert_rowid()
         };
@@ -492,6 +509,93 @@ impl Db {
                 failures,
             });
         }
+
+        // BYOK: custom OpenAI-compatible endpoints are stored per key, so each
+        // enabled custom key becomes its own route with its own base URL and
+        // model id. Fallback to the free pool still happens via the keyless
+        // pollinations routes included above.
+        let custom_rows: Vec<(i64, String, String, String, String, Option<String>, Option<String>)> = {
+            let conn = self.conn.lock().unwrap();
+            let mut statement = conn.prepare(
+                "SELECT id, platform, encrypted_key, iv, auth_tag, base_url, model_id
+                 FROM api_keys WHERE platform = 'custom' AND enabled = 1",
+            )?;
+            let collected = statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                        row.get::<_, Option<String>>(6)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            // restructure into sealed
+            let mut out = Vec::new();
+            for (id, platform, ciphertext, iv, auth_tag, base_url, model_id) in collected {
+                out.push((
+                    id,
+                    platform,
+                    ciphertext,
+                    iv,
+                    auth_tag,
+                    base_url,
+                    model_id,
+                ));
+            }
+            out
+        };
+        // decrypt
+        for (id, _platform, ciphertext, iv, auth_tag, base_url, model_id) in custom_rows {
+            let sealed = Sealed { ciphertext, iv, auth_tag };
+            let secret = match self.secrets.open(&sealed) {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            let is_cooling = cooling
+                .iter()
+                .any(|(cp, _cm, ck)| cp == "custom" && *ck == id);
+            if is_cooling {
+                continue;
+            }
+            let base_url = base_url
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| {
+                    self.providers()
+                        .ok()
+                        .and_then(|ps| ps.into_iter().find(|p| p.id == "custom").map(|p| p.base_url))
+                        .unwrap_or_else(|| "https://api.openai.com/v1/chat/completions".to_string())
+                });
+            let model_id = model_id
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "gpt-4o-mini".to_string());
+            // failure count
+            let failures: i64 = {
+                let conn = self.conn.lock().unwrap();
+                conn.query_row(
+                    "SELECT COUNT(*) FROM requests WHERE platform = 'custom' AND model_id = ?1 AND status != 'ok' AND created_at >= datetime('now', '-1 day')",
+                    params![model_id],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0)
+            };
+            routes.push(RouteRow {
+                platform: "custom".to_string(),
+                base_url,
+                model_id: model_id.clone(),
+                display_name: model_id,
+                intelligence_rank: 50,
+                speed_rank: 50,
+                keyless: false,
+                key_id: Some(id),
+                key_secret: Some(secret),
+                failures,
+            });
+        }
+
         Ok(routes)
     }
 
@@ -676,7 +780,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         assert!(db.count_models() >= 539, "catalog has {}", db.count_models());
         let providers = db.providers().unwrap();
-        assert_eq!(providers.len(), 8);
+        assert_eq!(providers.len(), 9);
         assert!(providers.iter().find(|p| p.id == "pollinations").unwrap().keyless);
         assert!(providers.iter().find(|p| p.id == "openrouter").unwrap().models > 400);
         let budget: i64 = providers.iter().map(|p| p.monthly_token_budget).sum();
@@ -694,7 +798,7 @@ mod tests {
     #[test]
     fn keys_are_encrypted_and_cool_downs_remove_routes() {
         let db = Db::open_in_memory().unwrap();
-        let key = db.add_key("groq", "gsk_test_key_123456", "primary").unwrap();
+        let key = db.add_key("groq", "gsk_test_key_123456", "primary", None, None).unwrap();
         assert_eq!(key.platform, "groq");
         let stored: String = {
             let conn = db.conn.lock().unwrap();
@@ -746,7 +850,7 @@ mod tests {
     #[test]
     fn rejects_unknown_providers_and_short_keys() {
         let db = Db::open_in_memory().unwrap();
-        assert!(db.add_key("telepathy", "abcdefghijk", "").is_err());
-        assert!(db.add_key("groq", "short", "").is_err());
+        assert!(db.add_key("telepathy", "abcdefghijk", "", None, None).is_err());
+        assert!(db.add_key("groq", "short", "", None, None).is_err());
     }
 }

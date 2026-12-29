@@ -74,6 +74,8 @@ export function SettingsPage({
   const [keys, setKeys] = useState<ProviderKey[]>([]);
   const [platform, setPlatform] = useState("openrouter");
   const [secret, setSecret] = useState("");
+  const [customBaseUrl, setCustomBaseUrl] = useState("");
+  const [customModelId, setCustomModelId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
@@ -156,10 +158,21 @@ export function SettingsPage({
 
   const addKey = async () => {
     if (!secret.trim()) return;
+    if (platform === "custom" && !customModelId.trim()) return;
     setBusy(true);
     try {
-      await api.addKey(platform, secret.trim());
+      await api.addKey(
+        platform,
+        secret.trim(),
+        "",
+        platform === "custom" ? customBaseUrl.trim() : "",
+        platform === "custom" ? customModelId.trim() : "",
+      );
       setSecret("");
+      if (platform === "custom") {
+        setCustomBaseUrl("");
+        setCustomModelId("");
+      }
       onChange({ engine: "full" });
       await api.setEngine("full", settings.strategy);
       await load();
@@ -460,6 +473,26 @@ export function SettingsPage({
                   ariaLabel={ui.provider}
                   className="axo-key-select"
                 />
+                {platform === "custom" ? (
+                  <>
+                    <input
+                      value={customBaseUrl}
+                      type="text"
+                      placeholder="https://api.example.com/v1/chat/completions"
+                      aria-label="Custom base URL"
+                      autoComplete="off"
+                      onChange={(event) => setCustomBaseUrl(event.target.value)}
+                    />
+                    <input
+                      value={customModelId}
+                      type="text"
+                      placeholder="model id"
+                      aria-label="Custom model id"
+                      autoComplete="off"
+                      onChange={(event) => setCustomModelId(event.target.value)}
+                    />
+                  </>
+                ) : null}
                 <input
                   value={secret}
                   type="password"
@@ -472,7 +505,7 @@ export function SettingsPage({
                   type="button"
                   className="axo-send"
                   aria-label={ui.addKey}
-                  disabled={busy || !secret.trim()}
+                  disabled={busy || !secret.trim() || (platform === "custom" && !customModelId.trim())}
                   onClick={() => void addKey()}
                 >
                   <Plus size={16} strokeWidth={2.2} />

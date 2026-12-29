@@ -232,8 +232,15 @@ impl Engine {
         self.db.keys()
     }
 
-    pub fn add_key(&self, platform: &str, key: &str, label: &str) -> Result<KeyRow> {
-        self.db.add_key(platform, key, label)
+    pub fn add_key(
+        &self,
+        platform: &str,
+        key: &str,
+        label: &str,
+        base_url: Option<&str>,
+        model_id: Option<&str>,
+    ) -> Result<KeyRow> {
+        self.db.add_key(platform, key, label, base_url, model_id)
     }
 
     pub fn remove_key(&self, id: i64) -> Result<bool> {
@@ -377,7 +384,15 @@ impl Engine {
         } else {
             request.execution.clone()
         };
-        let attempts: Vec<_> = routes.into_iter().take(4).collect();
+        // Keep a free-pool fallback in the attempt list so a failing BYOK key
+        // never leaves the user without an answer.
+        let mut attempts: Vec<_> = routes.iter().take(3).cloned().collect();
+        if !attempts.iter().any(|route| route.keyless) {
+            if let Some(free) = routes.iter().find(|route| route.keyless) {
+                attempts.push(free.clone());
+            }
+        }
+        let attempts: Vec<_> = attempts.into_iter().take(4).collect();
         if request.council {
             council::run(self, &messages, &attempts, emit).await;
             return;
@@ -497,10 +512,14 @@ impl Engine {
     /// than a conversation: canvas section rewrites, memory extraction.
     pub async fn complete(&self, system: &str, user: &str, max_tokens: i64) -> Result<String> {
         let routes = self.db.routing_rows()?;
-        let attempts: Vec<_> = routing::order(routes, Strategy::Balanced, "chat")
-            .into_iter()
-            .take(3)
-            .collect();
+        let ordered = routing::order(routes, Strategy::Balanced, "chat");
+        let mut attempts: Vec<_> = ordered.iter().take(2).cloned().collect();
+        if !attempts.iter().any(|route| route.keyless) {
+            if let Some(free) = ordered.iter().find(|route| route.keyless) {
+                attempts.push(free.clone());
+            }
+        }
+        let attempts: Vec<_> = attempts.into_iter().take(3).collect();
         if attempts.is_empty() {
             anyhow::bail!("no model has a usable key");
         }

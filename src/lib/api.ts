@@ -93,10 +93,10 @@ export const api = {
   health: () => request<Health>("/health"),
   engineStatus: () => request<EngineStatus>("/api/freellmapi/status"),
   keys: () => request<{ keys: ProviderKey[] }>("/api/freellmapi/keys"),
-  addKey: (platform: string, key: string, label = "") =>
+  addKey: (platform: string, key: string, label = "", baseUrl = "", modelId = "") =>
     request<{ key: ProviderKey }>(
       "/api/freellmapi/keys",
-      post({ platform, key, label }),
+      post({ platform, key, label, base_url: baseUrl, model_id: modelId }),
     ),
   removeKey: (id: number) =>
     request<{ removed: boolean }>(`/api/freellmapi/keys/${id}`, { method: "DELETE" }),

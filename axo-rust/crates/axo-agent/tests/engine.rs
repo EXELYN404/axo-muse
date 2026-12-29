@@ -56,7 +56,7 @@ async fn status_reports_the_free_pool_and_the_full_budget() {
     let status = engine.status().unwrap();
     assert!(status.models >= 539);
     assert!(status.potential_token_budget >= 7_000_000_000);
-    assert_eq!(status.providers.len(), 8);
+    assert_eq!(status.providers.len(), 9);
     assert_eq!(status.routing.len(), 4);
     let pollinations = status.providers.iter().find(|p| p.id == "pollinations").unwrap();
     assert!(pollinations.keyless);
