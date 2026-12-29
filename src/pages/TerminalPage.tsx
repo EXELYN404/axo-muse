@@ -7,6 +7,10 @@ export function TerminalPage() {
   const [output, setOutput] = useState("");
   const [running, setRunning] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
+  const clear = () => {
+    setOutput("");
+    setCommand("");
+  };
 
   async function run() {
     const cmd = command.trim();
@@ -56,21 +60,31 @@ export function TerminalPage() {
             disabled={running}
           />
         </div>
-        <input
-          className="axo-input"
-          placeholder="cwd (optional)"
-          value={cwd}
-          onChange={(e) => setCwd(e.target.value)}
-          style={{ marginBottom: 8 }}
-        />
-        <button
-          type="button"
-          className="axo-btn axo-btn-primary"
-          disabled={running}
-          onClick={() => void run()}
-        >
-          {running ? "Running…" : "Run"}
-        </button>
+        <div className="axo-terminal-toolbar">
+          <input
+            className="axo-terminal-cwd"
+            placeholder="cwd (optional)"
+            value={cwd}
+            onChange={(e) => setCwd(e.target.value)}
+            disabled={running}
+          />
+          <button
+            type="button"
+            className="axo-terminal-action"
+            disabled={running}
+            onClick={() => void run()}
+          >
+            {running ? "Running…" : "Run"}
+          </button>
+          <button
+            type="button"
+            className="axo-terminal-action axo-terminal-action-ghost"
+            disabled={running}
+            onClick={clear}
+          >
+            Clear
+          </button>
+        </div>
         <pre className="axo-terminal-output">{output || "(no output yet)"}</pre>
         <div className="axo-terminal-meta">
           {running ? "running…" : "ready"}

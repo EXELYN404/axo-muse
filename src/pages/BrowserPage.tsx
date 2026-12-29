@@ -426,7 +426,7 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
               <span className="axo-browser-error-icon">
                 <WifiOff size={22} strokeWidth={1.7} />
               </span>
-              <strong>Halaman tidak terjangkau</strong>
+              <strong>Page unreachable</strong>
               <p>
                 Axo could not load <code>{typed.current || address}</code>. Check the address
                 or your connection, then try again.
@@ -437,7 +437,7 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
                 disabled={busy}
                 onClick={() => retry()}
               >
-                Coba Lagi
+                Try again
               </button>
             </div>
           ) : (

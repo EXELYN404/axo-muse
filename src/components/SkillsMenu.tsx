@@ -1,4 +1,4 @@
-import { Languages, Sparkles, Wand2, X } from "lucide-react";
+import { Languages, Wand2, X } from "lucide-react";
 import { useState } from "react";
 
 const SKILLS = [
@@ -52,7 +52,7 @@ export function SkillsMenu({
         title="Quick skills"
         onClick={() => setOpen((v) => !v)}
       >
-        <Sparkles size={14} strokeWidth={2} />
+        <Wand2 size={14} strokeWidth={2} />
       </button>
       {open ? (
         <div className="axo-skills-popover" role="menu">

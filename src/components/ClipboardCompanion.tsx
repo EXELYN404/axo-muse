@@ -1,4 +1,4 @@
-import { ClipboardPaste, CornerDownRight, Sparkles, X } from "lucide-react";
+import { ClipboardPaste, CornerDownRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { uiCopy, type Language } from "../lib/locale";
@@ -87,7 +87,7 @@ export function ClipboardCompanion({
         <header className="axo-sheet-head">
           <span className="axo-sheet-who">
             <span className="axo-action-icon">
-              <Sparkles size={17} strokeWidth={1.9} />
+              <ClipboardPaste size={17} strokeWidth={1.9} />
             </span>
             <span>
               <strong>{ui.clipboardTitle}</strong>
