@@ -49,10 +49,10 @@ export function UpdateCard({ tier, language = "en" }: { tier: SubscriptionTier; 
   );
 
   useEffect(() => {
-    const silent = tier === "pro" && sessionStorage.getItem(SILENT_KEY) !== "done";
-    if (tier === "pro") sessionStorage.setItem(SILENT_KEY, "done");
+    const silent = sessionStorage.getItem(SILENT_KEY) !== "done";
+    sessionStorage.setItem(SILENT_KEY, "done");
     void run(silent);
-  }, [run, tier]);
+  }, [run]);
 
   const latest = check?.latest ?? null;
   const staged = installed?.version ?? null;

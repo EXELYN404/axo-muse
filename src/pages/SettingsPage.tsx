@@ -3,18 +3,11 @@ import {
   ChevronRight,
   Gauge,
   KeyRound,
-  Layers,
   Moon,
   Play,
   Plus,
-  Settings as SettingsIcon,
-  SlidersHorizontal,
-  Sparkles,
   Sun,
   Trash2,
-  UserCircle2,
-  Volume2,
-  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -237,7 +230,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <UserCircle2 size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{authCopy(language).account}</p>
         </div>
         <AccountCard
@@ -251,7 +243,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Sparkles size={16} strokeWidth={1.8} />
           <p className="axo-kicker">Axo Pass</p>
         </div>
         <PlanCard
@@ -264,7 +255,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Moon size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.appearance}</p>
         </div>
         <div className="axo-card axo-settings-card">
@@ -324,7 +314,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <SlidersHorizontal size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.memoryKicker}</p>
         </div>
         <MemoryVault language={language} />
@@ -332,7 +321,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Zap size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.executionKicker}</p>
         </div>
         <div className="axo-card axo-settings-card">
@@ -359,7 +347,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Layers size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.engineKicker}</p>
         </div>
         <div className="axo-engine-choices">
@@ -369,9 +356,6 @@ export function SettingsPage({
             data-active={settings.engine === "zero-setup"}
             onClick={() => void chooseEngine("zero-setup")}
           >
-            <span className="axo-engine-icon">
-              <Layers size={16} strokeWidth={1.6} />
-            </span>
             <strong>{ui.zeroSetup}</strong>
             <small>{ui.zeroSetupHint}</small>
             {settings.engine === "zero-setup" ? (
@@ -386,9 +370,6 @@ export function SettingsPage({
             data-active={settings.engine === "full"}
             onClick={() => void chooseEngine("full")}
           >
-            <span className="axo-engine-icon">
-              <Zap size={16} strokeWidth={1.9} />
-            </span>
             <strong>{ui.fullQuota}</strong>
             <small>{ui.fullQuotaHint}</small>
             {settings.engine === "full" ? (
@@ -531,7 +512,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Volume2 size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.voiceKicker}</p>
         </div>
         <div className="axo-card axo-settings-card axo-voice-block">
@@ -640,7 +620,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <Layers size={16} strokeWidth={1.8} />
           <p className="axo-kicker">Saved skills (local)</p>
         </div>
         <div className="axo-card axo-settings-card">
@@ -700,7 +679,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <SettingsIcon size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.updatesKicker}</p>
         </div>
         <UpdateCard tier={subscription?.tier ?? "free"} language={language} />
@@ -708,7 +686,6 @@ export function SettingsPage({
 
       <div className="axo-section">
         <div className="axo-section-head">
-          <SettingsIcon size={16} strokeWidth={1.8} />
           <p className="axo-kicker">{ui.aboutKicker}</p>
         </div>
         <button type="button" className="axo-card axo-settings-link" onClick={onOpenAbout}>

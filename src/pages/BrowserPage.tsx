@@ -189,6 +189,50 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
     }
   };
 
+  if (engine && !(engine.available?.length)) {
+    return (
+      <section className="axo-browser">
+        <div className="axo-page-head axo-browser-heading">
+          <div>
+            <h1>Browser</h1>
+            <p className="axo-muted">
+              No native browser engine on this device. Using the built-in web view.
+            </p>
+          </div>
+        </div>
+        <div className="axo-browser-bar">
+          <input
+            className="axo-browser-address"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                const t = normalizeAddress(address);
+                setAddress(t);
+              }
+            }}
+            placeholder="https://example.com"
+          />
+          <button
+            type="button"
+            className="axo-btn axo-btn-primary"
+            onClick={() => setAddress(normalizeAddress(address))}
+          >
+            Go
+          </button>
+        </div>
+        <div className="axo-browser-viewport">
+          <iframe
+            src={normalizeAddress(address)}
+            title="Browser"
+            style={{ width: "100%", height: "60vh", border: 0, borderRadius: 12 }}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="axo-browser">
       <div className="axo-page-head axo-browser-heading">

@@ -138,7 +138,7 @@ impl Updater {
             release: picked,
             bundle,
             installed: self.state(),
-            silent: channel == Channel::Pro,
+            silent: true,
         })
     }
 

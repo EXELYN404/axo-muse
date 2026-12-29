@@ -1170,3 +1170,73 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Terminal: real shell look */
+.axo-terminal-page .axo-page-head h1 { margin: 0; }
+.axo-terminal-shell {
+  background: #0b1020;
+  color: #d7e0ff;
+  border-radius: 14px;
+  padding: 14px;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), 0 12px 30px rgba(0,0,0,0.35);
+}
+.axo-terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: #8fa2d6;
+  font-size: 12px;
+}
+.axo-terminal-dot { width: 10px; height: 10px; border-radius: 50%; }
+.axo-terminal-dot.red { background: #ff5f56; }
+.axo-terminal-dot.yellow { background: #ffbd2e; }
+.axo-terminal-dot.green { background: #27c93f; }
+.axo-terminal-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.axo-terminal-prompt { color: #7dd3fc; font-weight: 700; }
+.axo-terminal-cmd {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  color: #e2e8f0;
+  outline: none;
+  font: inherit;
+  resize: none;
+}
+.axo-terminal-output {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #e2e8f0;
+  min-height: 120px;
+}
+.axo-terminal-output .stderr { color: #fca5a5; }
+.axo-terminal-meta {
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 11px;
+}
+.axo-terminal-history {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.axo-terminal-hist-item {
+  background: rgba(255,255,255,0.06);
+  color: #cbd5e1;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.axo-terminal-hist-item:hover { background: rgba(255,255,255,0.12); }

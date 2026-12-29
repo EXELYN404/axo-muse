@@ -12,15 +12,15 @@ export function TerminalPage() {
     const cmd = command.trim();
     if (!cmd) return;
     setRunning(true);
-    setOutput("");
+    setOutput(`$ ${cmd}\n`);
     setHistory((prev) => [cmd, ...prev].slice(0, 20));
     try {
       const data = await api.terminalExec(cmd, cwd.trim() || undefined);
       setOutput(
-        `${data.stdout ?? ""}${data.stderr ? `\n[stderr]\n${data.stderr}` : ""}\n[exit ${data.exitCode ?? "?"}]`,
+        `$ ${cmd}\n${data.stdout ?? ""}${data.stderr ? `\n[stderr]\n${data.stderr}` : ""}\n[exit ${data.exitCode ?? "?"}]`,
       );
     } catch (err) {
-      setOutput(`[error] ${(err as Error).message}`);
+      setOutput(`$ ${cmd}\n[error] ${(err as Error).message}`);
     } finally {
       setRunning(false);
     }
@@ -32,25 +32,36 @@ export function TerminalPage() {
         <h1>Terminal</h1>
         <p className="axo-muted">Run shell commands on this device.</p>
       </header>
-      <div className="axo-terminal-input">
+      <div className="axo-terminal-shell">
+        <div className="axo-terminal-bar">
+          <span className="axo-terminal-dot red" />
+          <span className="axo-terminal-dot yellow" />
+          <span className="axo-terminal-dot green" />
+          <span>axo@device:~</span>
+        </div>
+        <div className="axo-terminal-input-row">
+          <span className="axo-terminal-prompt">$</span>
+          <textarea
+            className="axo-terminal-cmd"
+            placeholder="command…"
+            value={command}
+            onChange={(e) => setCommand(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void run();
+              }
+            }}
+            rows={1}
+            disabled={running}
+          />
+        </div>
         <input
           className="axo-input"
           placeholder="cwd (optional)"
           value={cwd}
           onChange={(e) => setCwd(e.target.value)}
-        />
-        <textarea
-          className="axo-input axo-terminal-cmd"
-          placeholder="command…  (Enter to run, Shift+Enter for newline)"
-          value={command}
-          onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void run();
-            }
-          }}
-          rows={3}
+          style={{ marginBottom: 8 }}
         />
         <button
           type="button"
@@ -60,11 +71,13 @@ export function TerminalPage() {
         >
           {running ? "Running…" : "Run"}
         </button>
+        <pre className="axo-terminal-output">{output || "(no output yet)"}</pre>
+        <div className="axo-terminal-meta">
+          {running ? "running…" : "ready"}
+        </div>
       </div>
-      <pre className="axo-terminal-output">{output || "(no output yet)"}</pre>
       {history.length > 0 && (
         <div className="axo-terminal-history">
-          <span className="axo-muted">History</span>
           {history.map((h, i) => (
             <button
               key={i}
@@ -80,4 +93,3 @@ export function TerminalPage() {
     </div>
   );
 }
-
