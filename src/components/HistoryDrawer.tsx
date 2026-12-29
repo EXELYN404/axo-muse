@@ -133,7 +133,7 @@ export function HistoryDrawer({
             </div>
             <button
               type="button"
-              className="glass-button"
+              className="axo-icon-btn"
               aria-label="Close history"
               onClick={onClose}
             >

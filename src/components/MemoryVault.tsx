@@ -1,4 +1,4 @@
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { MemoryFact } from "../../shared/types";
 import { api } from "../lib/api";
@@ -115,7 +115,7 @@ export function MemoryVault({ language = "en" }: { language?: Language }) {
                     }}
                   />
                   <button type="button" className="axo-icon-btn" onClick={() => void save()} aria-label={ui.memorySave}>
-                    <Check />
+                    <Check size={14} strokeWidth={1.9} />
                   </button>
                   <button type="button" className="axo-icon-btn" onClick={() => setEditing(null)} aria-label={ui.memoryCancel}>
                     <X size={14} strokeWidth={1.9} />
@@ -175,10 +175,3 @@ export function MemoryVault({ language = "en" }: { language?: Language }) {
   );
 }
 
-function Check() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
-}

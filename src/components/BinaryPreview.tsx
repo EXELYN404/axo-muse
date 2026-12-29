@@ -202,7 +202,7 @@ function PptxPreview({ url }: { url: string }) {
       <canvas ref={canvasRef} width={960} height={540} />
       {slideCount > 1 ? (
         <div className="axo-pptx-nav">
-          <button type="button" onClick={() => void go(current - 1)} disabled={current <= 0}>
+          <button type="button" className="axo-btn axo-btn-small axo-btn-ghost" onClick={() => void go(current - 1)} disabled={current <= 0}>
             Prev
           </button>
           <span>
@@ -210,6 +210,7 @@ function PptxPreview({ url }: { url: string }) {
           </span>
           <button
             type="button"
+            className="axo-btn axo-btn-small axo-btn-ghost"
             onClick={() => void go(current + 1)}
             disabled={current >= slideCount - 1}
           >

@@ -58,7 +58,11 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
         </li>
         <li>
           <span>Browser</span>
-          <strong>{health?.browser.engine ?? "connecting…"}</strong>
+          <strong>
+            {health?.browser.engine && health.browser.engine !== "unavailable"
+              ? health.browser.engine
+              : "WebView (built-in)"}
+          </strong>
         </li>
         <li>
           <span>License</span>

@@ -354,6 +354,14 @@
   font-weight: 550;
 }
 
+.axo-backup-import {
+  cursor: pointer;
+}
+
+.axo-backup-import input[type="file"] {
+  display: none;
+}
+
 .axo-settings-error {
   margin: 0;
   padding: 9px 12px;

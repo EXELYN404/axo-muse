@@ -220,18 +220,7 @@ function AxoSyntaxHighlighter({ language, code }: SyntaxHighlighterProps) {
   if (!parts) {
     return (
       <div className="axo-code-body">
-        <pre
-          style={{
-            margin: 0,
-            padding: "10px 12px 12px",
-            fontSize: "13px",
-            lineHeight: "1.6",
-            whiteSpace: "pre-wrap",
-            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          }}
-        >
-          {code.replace(/\n$/, "")}
-        </pre>
+        <pre>{code.replace(/\n$/, "")}</pre>
       </div>
     );
   }

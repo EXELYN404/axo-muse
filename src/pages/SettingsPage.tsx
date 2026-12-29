@@ -344,6 +344,7 @@ export function SettingsPage({
             </span>
           </label>
           <input
+            className="axo-voice-input"
             value={settings.preferredModel}
             type="text"
             placeholder="Preferred model id (optional)"
@@ -774,12 +775,11 @@ export function SettingsPage({
             >
               <Download size={14} /> Export
             </button>
-            <label className="axo-btn axo-btn-small" style={{ cursor: "pointer" }}>
+            <label className="axo-btn axo-btn-small axo-backup-import">
               <Upload size={14} /> Import
               <input
                 type="file"
                 accept="application/json"
-                style={{ display: "none" }}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
