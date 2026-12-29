@@ -20,6 +20,8 @@ export const MODE_PROGRESS: Record<ModeId, { thinking: string; writing: string }
   coding: { thinking: "Planning the code…", writing: "Writing code…" },
   slides: { thinking: "Planning the slides…", writing: "Outlining slides…" },
   spreadsheet: { thinking: "Planning the sheet…", writing: "Building the spreadsheet…" },
+  planning: { thinking: "Planning the work…", writing: "Writing the plan…" },
+  review: { thinking: "Reviewing…", writing: "Writing findings…" },
 };
 
 const browserCommand = /muse_browser|chrome|chromium|cdp|playwright|puppeteer/i;

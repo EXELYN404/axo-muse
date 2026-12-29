@@ -66,8 +66,45 @@ export function ChatPage({
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [seedKey, setSeedKey] = useState(0);
+  const [online, setOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [queued, setQueued] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("axo.queue.v1") || "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
   const appliedSeed = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("axo.queue.v1", JSON.stringify(queued));
+    } catch {
+      /* ignore */
+    }
+  }, [queued]);
+
+  useEffect(() => {
+    if (!online || queued.length === 0 || streaming) return;
+    const next = queued[0];
+    setQueued((q) => q.slice(1));
+    void send(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, queued.length, streaming]);
   const abort = useRef<AbortController | null>(null);
   const streamingId = useRef<string | null>(null);
 
@@ -143,6 +180,11 @@ export function ChatPage({
     async (raw?: string) => {
       const text = (raw ?? input).trim();
       if (!text || streaming) return;
+      if (!online) {
+        setQueued((q) => [...q, text]);
+        setInput("");
+        return;
+      }
       setInput("");
 
       let current = session;
@@ -168,6 +210,45 @@ export function ChatPage({
       axoPresence.working(mode, MODE_PROGRESS[mode].thinking, "thinking");
       await saveMessage(userMessage);
 
+      const cacheKey = `axo.cache.v1::${mode}::${settings.strategy}::${text}`;
+      if (settings.cacheAnswers) {
+        try {
+          const cached = localStorage.getItem(cacheKey);
+          if (cached) {
+            const finished: ChatMessage = {
+              ...assistantMessage,
+              content: cached,
+              streaming: false,
+              provider: "cache",
+              model: "cached",
+            };
+            setMessages((existing) =>
+              existing.map((message) =>
+                message.id === assistantMessage.id ? finished : message,
+              ),
+            );
+            setStreaming(false);
+            streamingId.current = null;
+            await saveMessage(finished);
+            if (current) {
+              await updateSession(current.id, {
+                title:
+                  current.title === "New conversation" && history[0]
+                    ? titleFor(history[0].content)
+                    : current.title,
+                mode,
+                preview: cached.replace(/\s+/g, " ").slice(0, 90),
+                messageCount: history.length + 1,
+              });
+            }
+            onSessionsChanged();
+            return;
+          }
+        } catch {
+          /* ignore cache errors */
+        }
+      }
+
       const controller = new AbortController();
       abort.current = controller;
       let content = "";
@@ -189,6 +270,7 @@ export function ChatPage({
             strategy: settings.strategy,
             messages: history,
             council: settings.council,
+            preferred_model: settings.preferredModel,
           },
           controller.signal,
         );
@@ -282,6 +364,13 @@ export function ChatPage({
           existing.map((message) => (message.id === assistantMessage.id ? finished : message)),
         );
         if (finished.content || finished.error) await saveMessage(finished);
+        if (finished.content && !finished.error && settings.cacheAnswers) {
+          try {
+            localStorage.setItem(cacheKey, finished.content);
+          } catch {
+            /* ignore */
+          }
+        }
         await updateSession(current.id, {
           title:
             current.title === "New conversation" && history[0]
@@ -367,6 +456,22 @@ export function ChatPage({
 
   useEffect(() => () => axoPresence.idle(), []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        const field = document.querySelector<HTMLTextAreaElement>(".chat-composer textarea");
+        field?.focus();
+      }
+      if (event.key === "Escape" && streaming) {
+        event.preventDefault();
+        stop();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [streaming, stop]);
+
   return (
     <section className="axo-chat">
       <div className="chat-timeline axo-chat-scroll" ref={scroller}>
@@ -401,6 +506,12 @@ export function ChatPage({
           />
         )}
       </div>
+      {!online ? (
+        <div className="axo-offline-banner" role="status">
+          You are offline. Messages are queued and will send when reconnected.
+          {queued.length ? ` (${queued.length} queued)` : ""}
+        </div>
+      ) : null}
       <Composer
         mode={mode}
         onModeChange={onModeChange}

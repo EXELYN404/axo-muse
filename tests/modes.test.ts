@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MODES, isModeId, modeById } from "../src/lib/modes";
 
 describe("modes", () => {
-  it("exposes exactly the six Axo modes", () => {
+  it("exposes all Axo modes", () => {
     expect(MODES.map((mode) => mode.label)).toEqual([
       "Chat",
       "Document",
@@ -10,6 +10,8 @@ describe("modes", () => {
       "Coding",
       "Slides",
       "Spreadsheet",
+      "Planning",
+      "Review",
     ]);
   });
 

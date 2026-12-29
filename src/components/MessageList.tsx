@@ -8,7 +8,7 @@ import {
   type TextMessagePartProps,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
-import { TriangleAlert } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import { useCallback, useRef } from "react";
 import type { ChatMessage } from "../../shared/types";
 import { ApprovalCard } from "./ApprovalCard";
@@ -129,6 +129,24 @@ function AxoAssistantMessage({ onDecide }: { onDecide: (id: string, approve: boo
           <TriangleAlert size={14} strokeWidth={1.9} />
           {axo.error}
         </p>
+      ) : null}
+      {axo?.content ? (
+        <button
+          type="button"
+          className="axo-icon-btn"
+          aria-label="Export reply"
+          onClick={() => {
+            const blob = new Blob([axo.content], { type: "text/markdown" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `axo-reply-${Date.now()}.md`;
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          <Download size={13} strokeWidth={1.9} />
+        </button>
       ) : null}
     </article>
   );

@@ -476,6 +476,20 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
                   <MessageSquareQuote size={14} strokeWidth={1.9} />
                   {using ? "Reading page…" : "Use This Page in Chat"}
                 </button>
+                {session?.frame ? (
+                  <button
+                    type="button"
+                    className="axo-use-page"
+                    onClick={() => {
+                      const a = document.createElement("a");
+                      a.href = session.frame as string;
+                      a.download = `screenshot-${Date.now()}.png`;
+                      a.click();
+                    }}
+                  >
+                    Save screenshot
+                  </button>
+                ) : null}
               </div>
             </>
           )

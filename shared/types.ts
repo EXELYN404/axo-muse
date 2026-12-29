@@ -5,6 +5,8 @@ export const MODE_IDS = [
   "coding",
   "slides",
   "spreadsheet",
+  "planning",
+  "review",
 ] as const;
 
 export type ModeId = (typeof MODE_IDS)[number];

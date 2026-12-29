@@ -87,6 +87,7 @@ export type ChatRequest = {
   strategy: RoutingStrategy;
   messages: Array<{ role: "user" | "assistant" | "system"; content: string }>;
   council?: boolean;
+  preferred_model?: string;
 };
 
 export const api = {

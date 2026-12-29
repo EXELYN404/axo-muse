@@ -19,6 +19,10 @@ export type Settings = {
   council: boolean;
   /** Keep the mascot moving even when the system asks for reduced motion. */
   mascotMotion: boolean;
+  /** Cache identical answers locally to save free-pool quota. */
+  cacheAnswers: boolean;
+  /** Preferred model id override (empty = router decides). */
+  preferredModel: string;
 };
 
 const KEY = "axo.settings.v1";
@@ -37,6 +41,8 @@ export const defaultSettings: Settings = {
   bargeIn: true,
   council: false,
   mascotMotion: true,
+  cacheAnswers: true,
+  preferredModel: "",
 };
 
 export function readSettings(): Settings {
@@ -69,6 +75,8 @@ export function readSettings(): Settings {
       bargeIn: parsed.bargeIn !== false,
       council: parsed.council === true,
       mascotMotion: parsed.mascotMotion !== false,
+      cacheAnswers: parsed.cacheAnswers !== false,
+      preferredModel: typeof parsed.preferredModel === "string" ? parsed.preferredModel : "",
     };
   } catch {
     return { ...defaultSettings };

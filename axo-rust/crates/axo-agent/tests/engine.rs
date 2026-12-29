@@ -81,6 +81,7 @@ fn streams_deltas_once_and_stages_a_write_for_approval() {
             execution: "normal".into(),
             strategy: "balanced".into(),
             council: false,
+            preferred_model: String::new(),
             messages: vec![axo_agent::client::ChatMessage {
                 role: "user".into(),
                 content: "build a page".into(),
@@ -146,6 +147,7 @@ fn a_provider_error_is_reported_instead_of_a_fake_answer() {
             execution: "normal".into(),
             strategy: "fastest".into(),
             council: false,
+            preferred_model: String::new(),
             messages: vec![axo_agent::client::ChatMessage {
                 role: "user".into(),
                 content: "hello".into(),
@@ -177,6 +179,7 @@ fn an_empty_conversation_is_refused() {
             execution: "normal".into(),
             strategy: "balanced".into(),
             council: false,
+            preferred_model: String::new(),
             messages: vec![],
         },
         &workspace,

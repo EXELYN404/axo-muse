@@ -1,4 +1,4 @@
-import { Check, Circle, Plus, Trash2 } from "lucide-react";
+import { Bell, Check, Circle, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Goal } from "../../shared/types";
 import { deleteGoal, listGoals, newGoal, saveGoal } from "../lib/history";
@@ -12,7 +12,24 @@ export function GoalsPage({ onCall }: { onCall?: (reason: string, title: string)
 
   useEffect(() => {
     void load();
+    if ("Notification" in window && Notification.permission === "default") {
+      void Notification.requestPermission();
+    }
   }, [load]);
+
+  const remind = useCallback((title: string) => {
+    if (!("Notification" in window)) return;
+    if (Notification.permission !== "granted") {
+      void Notification.requestPermission().then((p) => {
+        if (p === "granted") remind(title);
+      });
+      return;
+    }
+    const delay = 60 * 60 * 1000; // 1 hour
+    window.setTimeout(() => {
+      new Notification("Axo reminder", { body: title });
+    }, delay);
+  }, []);
 
   const add = useCallback(async () => {
     const title = draft.trim();
@@ -97,6 +114,15 @@ export function GoalsPage({ onCall }: { onCall?: (reason: string, title: string)
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
                 </svg>
+              </button>
+              <button
+                type="button"
+                className="axo-icon-btn"
+                aria-label={`Remind me: ${goal.title}`}
+                onClick={() => remind(goal.title)}
+                title="Remind in 1 hour"
+              >
+                <Bell size={14} strokeWidth={1.8} />
               </button>
               <button
                 type="button"

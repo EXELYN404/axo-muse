@@ -2,8 +2,10 @@ import {
   ChevronUp,
   Code2,
   FileText,
+  ListChecks,
   MessageCircle,
   Presentation,
+  SearchCheck,
   Table2,
   Telescope,
 } from "lucide-react";
@@ -18,6 +20,8 @@ const ICONS = {
   coding: Code2,
   slides: Presentation,
   spreadsheet: Table2,
+  planning: ListChecks,
+  review: SearchCheck,
 } as const;
 
 export function ModePopover({

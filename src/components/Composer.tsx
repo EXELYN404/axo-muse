@@ -1,4 +1,5 @@
 import { ArrowUp, Square, Users } from "lucide-react";
+import { SkillsMenu } from "./SkillsMenu";
 import { useEffect, useRef, useState } from "react";
 import type { ModeId } from "../../shared/types";
 import { ModePopover } from "./ModePopover";
@@ -55,6 +56,7 @@ export function Composer({
           onChange={onModeChange}
           onOpenChange={setModeOpen}
         />
+        <SkillsMenu onInsert={(text) => onValueChange(value ? `${value}\n\n${text}` : text)} />
         <button
           type="button"
           className={`composer-council${council ? " is-on" : ""}`}

@@ -50,6 +50,20 @@ export const MODES: ModeDefinition[] = [
     system:
       "You are Axo in Spreadsheet mode. Return GitHub-flavoured Markdown tables with explicit column headers, then list formulas or next steps in short bullets.",
   },
+  {
+    id: "planning",
+    label: "Planning",
+    hint: "Break work into clear steps",
+    system:
+      "You are Axo in Planning mode. Turn the request into a numbered plan with clear steps, owners and exit criteria. Keep each step actionable and small enough to finish in one sitting.",
+  },
+  {
+    id: "review",
+    label: "Review",
+    hint: "Find issues and improvements",
+    system:
+      "You are Axo in Review mode. Inspect the given work and report findings as: severity, location, issue, suggested fix. End with a short summary of overall quality.",
+  },
 ];
 
 export const modeById = (id: ModeId): ModeDefinition =>

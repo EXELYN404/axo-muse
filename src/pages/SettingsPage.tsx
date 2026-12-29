@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   ChevronRight,
+  Download,
   Gauge,
   KeyRound,
   Moon,
@@ -8,6 +9,7 @@ import {
   Plus,
   Sun,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -322,6 +324,32 @@ export function SettingsPage({
               <small>{ui.mascotAnimationHint}</small>
             </span>
           </label>
+        </div>
+      </div>
+
+      <div className="axo-section">
+        <div className="axo-section-head">
+          <p className="axo-kicker">Performance</p>
+        </div>
+        <div className="axo-card axo-settings-card">
+          <label className="axo-settings-toggle">
+            <input
+              type="checkbox"
+              checked={settings.cacheAnswers}
+              onChange={(event) => onChange({ cacheAnswers: event.target.checked })}
+            />
+            <span>
+              <strong>Cache identical answers</strong>
+              <small>Reuse a cached reply for the exact same prompt to save quota.</small>
+            </span>
+          </label>
+          <input
+            value={settings.preferredModel}
+            type="text"
+            placeholder="Preferred model id (optional)"
+            aria-label="Preferred model id"
+            onChange={(event) => onChange({ preferredModel: event.target.value })}
+          />
         </div>
       </div>
 
@@ -715,6 +743,65 @@ export function SettingsPage({
           <p className="axo-kicker">{ui.updatesKicker}</p>
         </div>
         <UpdateCard tier={subscription?.tier ?? "free"} language={language} />
+      </div>
+
+      <div className="axo-section">
+        <div className="axo-section-head">
+          <p className="axo-kicker">Backup & restore</p>
+        </div>
+        <div className="axo-card axo-settings-card">
+          <p className="axo-settings-hint">
+            Export all local data (settings, sessions, goals, skills) to a file, or restore from one.
+          </p>
+          <div className="axo-voice-actions">
+            <button
+              type="button"
+              className="axo-btn axo-btn-small"
+              onClick={() => {
+                const dump: Record<string, string | null> = {};
+                for (let i = 0; i < localStorage.length; i++) {
+                  const k = localStorage.key(i);
+                  if (k) dump[k] = localStorage.getItem(k);
+                }
+                const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `axo-backup-${Date.now()}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              <Download size={14} /> Export
+            </button>
+            <label className="axo-btn axo-btn-small" style={{ cursor: "pointer" }}>
+              <Upload size={14} /> Import
+              <input
+                type="file"
+                accept="application/json"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    try {
+                      const dump = JSON.parse(String(reader.result)) as Record<string, string | null>;
+                      for (const [k, v] of Object.entries(dump)) {
+                        if (v === null) localStorage.removeItem(k);
+                        else localStorage.setItem(k, v);
+                      }
+                      window.location.reload();
+                    } catch {
+                      setError("Invalid backup file.");
+                    }
+                  };
+                  reader.readAsText(file);
+                }}
+              />
+            </label>
+          </div>
+        </div>
       </div>
 
       <div className="axo-section">

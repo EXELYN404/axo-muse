@@ -37,6 +37,9 @@ pub struct ChatRequest {
     /// Run the three-specialist council instead of a single model.
     #[serde(default)]
     pub council: bool,
+    /// Optional model id override; empty means router decides.
+    #[serde(default)]
+    pub preferred_model: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -386,6 +389,20 @@ impl Engine {
         };
         // Keep a free-pool fallback in the attempt list so a failing BYOK key
         // never leaves the user without an answer.
+        let routes: Vec<_> = if request.preferred_model.trim().is_empty() {
+            routes
+        } else {
+            let filtered: Vec<_> = routes
+                .clone()
+                .into_iter()
+                .filter(|route| route.model_id == request.preferred_model)
+                .collect();
+            if filtered.is_empty() {
+                routes
+            } else {
+                filtered
+            }
+        };
         let mut attempts: Vec<_> = routes.iter().take(3).cloned().collect();
         if !attempts.iter().any(|route| route.keyless) {
             if let Some(free) = routes.iter().find(|route| route.keyless) {

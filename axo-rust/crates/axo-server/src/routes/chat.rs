@@ -245,6 +245,7 @@ pub async fn chat_completions(
         strategy: "balanced".to_string(),
         messages,
         council: false,
+        preferred_model: request.model.clone(),
     };
 
     let engine = state.engine.clone();

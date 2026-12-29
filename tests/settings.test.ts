@@ -41,6 +41,8 @@ describe("settings", () => {
       bargeIn: false,
       council: true,
       mascotMotion: false,
+      cacheAnswers: false,
+      preferredModel: "gpt-4",
     };
     writeSettings(next);
     expect(readSettings()).toEqual(next);
