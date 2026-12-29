@@ -260,6 +260,7 @@ export function ChatPage({
       const artifacts: ChatMessage["artifacts"] = [];
       let failure: string | undefined;
       let phase: "thinking" | "working" | "speaking" | "attention" = "thinking";
+      let retrying = false;
 
       try {
         const response = await api.openChat(
@@ -340,6 +341,17 @@ export function ChatPage({
               ? "Axo engine is unreachable."
               : (error as Error).message;
         }
+        const lower = (failure || "").toLowerCase();
+        const rateLimited =
+          lower.includes("429") ||
+          lower.includes("cooling") ||
+          lower.includes("rate") ||
+          lower.includes("unreachable");
+        // One automatic retry for transient/rate-limit failures.
+        if (rateLimited && !controller.signal.aborted) {
+          retrying = true;
+          window.setTimeout(() => void send(text), 2000);
+        }
       } finally {
         abort.current = null;
         setStreaming(false);
@@ -363,6 +375,10 @@ export function ChatPage({
         setMessages((existing) =>
           existing.map((message) => (message.id === assistantMessage.id ? finished : message)),
         );
+        if (retrying) {
+          // Leave the bubble for the retry attempt; do not persist a failed turn.
+          return;
+        }
         if (finished.content || finished.error) await saveMessage(finished);
         if (finished.content && !finished.error && settings.cacheAnswers) {
           try {
