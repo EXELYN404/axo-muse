@@ -16,6 +16,97 @@ pub struct OpenBody {
     pub url: String,
 }
 
+/// Fetch a page over HTTP and return its title and readable text. Used by the
+/// built-in web view (Android and any device without a native engine) so
+/// "Use this page in chat" works without a headless browser.
+#[derive(Debug, Deserialize)]
+pub struct FetchQuery {
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+pub async fn fetch(
+    State(_state): State<AppState>,
+    Query(query): Query<FetchQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let url = axo_browser::normalize_url(query.url.as_deref().unwrap_or_default());
+    let client = reqwest::Client::builder()
+        .user_agent("Axo/0.1 (+https://github.com/EXELYN404/axo-muse)")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|error| ApiError::internal(format!("{error}")))?;
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| ApiError::internal(format!("{error}")))?;
+    let body = response.text().await.unwrap_or_default();
+    let title = extract_title(&body).unwrap_or_default();
+    let text = strip_html(&body);
+    let text = text.chars().take(24000).collect::<String>();
+    Ok(Json(json!({ "url": url, "title": title, "text": text })))
+}
+
+fn extract_title(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<title")?;
+    let open = html[start..].find('>')? + start + 1;
+    let end = html[open..].to_ascii_lowercase().find("</title>")? + open;
+    Some(html[open..end].trim().to_string())
+}
+
+fn strip_html(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut in_tag = false;
+    let mut in_script = false;
+    let mut in_style = false;
+    let mut tag_buf = String::new();
+    for ch in html.chars() {
+        if in_tag {
+            tag_buf.push(ch);
+            if ch == '>' {
+                let lower = tag_buf.to_ascii_lowercase();
+                if lower.starts_with("script") {
+                    in_script = true;
+                } else if lower.starts_with("/script") {
+                    in_script = false;
+                } else if lower.starts_with("style") {
+                    in_style = true;
+                } else if lower.starts_with("/style") {
+                    in_style = false;
+                }
+                in_tag = false;
+                tag_buf.clear();
+                out.push(' ');
+            }
+            continue;
+        }
+        if ch == '<' {
+            in_tag = true;
+            tag_buf.clear();
+            continue;
+        }
+        if !in_script && !in_style {
+            out.push(ch);
+        }
+    }
+    // Collapse whitespace.
+    let mut result = String::new();
+    let mut prev_space = true;
+    for ch in out.chars() {
+        if ch.is_whitespace() {
+            if !prev_space {
+                result.push(' ');
+            }
+            prev_space = true;
+        } else {
+            result.push(ch);
+            prev_space = false;
+        }
+    }
+    result.trim().to_string()
+}
+
 /// Which engine renders the Browser tab, for its badge.
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let available = state.browser.engines();

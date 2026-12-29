@@ -131,6 +131,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/interact", post(browser::interact))
         .route("/api/browser/frame", get(browser::frame))
         .route("/api/browser/text", get(browser::text))
+        .route("/api/browser/fetch", get(browser::fetch))
         .route("/api/browser/close", post(browser::close))
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))

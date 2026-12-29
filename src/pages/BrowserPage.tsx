@@ -23,6 +23,10 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
   const [unreachable, setUnreachable] = useState(false);
   const [using, setUsing] = useState(false);
   const [engine, setEngine] = useState<BrowserEngineStatus | null>(null);
+  const [webSrc, setWebSrc] = useState("https://example.com");
+  const [webHistory, setWebHistory] = useState<string[]>(["https://example.com"]);
+  const [webIndex, setWebIndex] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
   const typed = useRef("https://example.com");
 
@@ -163,6 +167,58 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
     }
   }, [onUseInChat, session, using]);
 
+  const navigateWeb = useCallback(
+    (raw: string) => {
+      const target = normalizeAddress(raw);
+      if (!target) return;
+      setAddress(target);
+      setWebSrc(target);
+      setWebHistory((prev) => {
+        const trimmed = prev.slice(0, webIndex + 1);
+        trimmed.push(target);
+        return trimmed;
+      });
+      setWebIndex((i) => i + 1);
+    },
+    [webIndex],
+  );
+
+  const backWeb = useCallback(() => {
+    if (webIndex <= 0) return;
+    const next = webIndex - 1;
+    setWebIndex(next);
+    setWebSrc(webHistory[next]);
+    setAddress(webHistory[next]);
+  }, [webIndex, webHistory]);
+
+  const forwardWeb = useCallback(() => {
+    if (webIndex >= webHistory.length - 1) return;
+    const next = webIndex + 1;
+    setWebIndex(next);
+    setWebSrc(webHistory[next]);
+    setAddress(webHistory[next]);
+  }, [webIndex, webHistory]);
+
+  const reloadWeb = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const useWebPage = useCallback(async () => {
+    if (using) return;
+    setUsing(true);
+    try {
+      const page = await api.browserFetch(webSrc);
+      const text = page.text.trim().slice(0, 2_500);
+      onUseInChat(
+        text
+          ? `Use this page in your answer: ${page.title ? `${page.title} — ` : ""}${page.url}\n\nPage text:\n${text}`
+          : `Use this page in your answer: ${webSrc}`,
+      );
+    } catch {
+      onUseInChat(`Use this page in your answer: ${webSrc}`);
+    } finally {
+      setUsing(false);
+    }
+  }, [onUseInChat, using, webSrc]);
+
   const retry = useCallback(() => {
     const target = typed.current || address;
     if (session) void interact({ action: "navigate", url: normalizeAddress(target) });
@@ -196,38 +252,87 @@ export function BrowserPage({ onUseInChat }: { onUseInChat: (text: string) => vo
           <div>
             <h1>Browser</h1>
             <p className="axo-muted">
-              No native browser engine on this device. Using the built-in web view.
+              Browsing with the built-in web view engine.
             </p>
           </div>
+          <span className="axo-engine-badge" data-engine="webview" data-stealth="false" title="Profile: built-in WebView">
+            <Lock size={12} strokeWidth={2.2} />
+            Engine: WebView
+          </span>
         </div>
+
         <div className="axo-browser-bar">
-          <input
-            className="axo-browser-address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                const t = normalizeAddress(address);
-                setAddress(t);
-              }
+          <button
+            type="button"
+            className="axo-icon-btn"
+            aria-label="Back"
+            disabled={webIndex <= 0}
+            onClick={backWeb}
+          >
+            <ArrowLeft size={17} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            className="axo-icon-btn"
+            aria-label="Forward"
+            disabled={webIndex >= webHistory.length - 1}
+            onClick={forwardWeb}
+          >
+            <ArrowRight size={17} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            className="axo-icon-btn"
+            aria-label="Reload"
+            onClick={reloadWeb}
+          >
+            <RotateCw size={15} strokeWidth={1.9} />
+          </button>
+          <form
+            className="axo-address"
+            onSubmit={(event) => {
+              event.preventDefault();
+              navigateWeb(address);
             }}
-            placeholder="https://example.com"
-          />
+          >
+            <Lock size={12} strokeWidth={2} className="axo-address-lock" />
+            <input
+              value={address}
+              aria-label="Address"
+              spellCheck={false}
+              onChange={(event) => setAddress(event.target.value)}
+              onFocus={(event) => event.target.select()}
+            />
+          </form>
           <button
             type="button"
             className="axo-btn axo-btn-primary"
-            onClick={() => setAddress(normalizeAddress(address))}
+            onClick={() => navigateWeb(address)}
           >
             Go
           </button>
         </div>
+
         <div className="axo-browser-viewport">
           <iframe
-            src={normalizeAddress(address)}
+            key={reloadKey}
+            src={webSrc}
             title="Browser"
             style={{ width: "100%", height: "60vh", border: 0, borderRadius: 12 }}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
           />
+          <div className="axo-browser-caption">
+            <span className="axo-browser-title">{webSrc}</span>
+            <button
+              type="button"
+              className="axo-use-page"
+              disabled={using}
+              onClick={() => void useWebPage()}
+            >
+              <MessageSquareQuote size={14} strokeWidth={1.9} />
+              {using ? "Reading page…" : "Use This Page in Chat"}
+            </button>
+          </div>
         </div>
       </section>
     );

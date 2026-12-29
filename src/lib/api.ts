@@ -190,6 +190,8 @@ export const api = {
     request<BrowserSession>("/api/browser/interact", post({ id, action: direction })),
   browserText: (id: string) =>
     request<BrowserText>(`/api/browser/text?id=${encodeURIComponent(id)}`),
+  browserFetch: (url: string) =>
+    request<BrowserText>(`/api/browser/fetch?url=${encodeURIComponent(url)}`),
   browserClose: (id: string) =>
     request<{ closed: boolean }>("/api/browser/close", post({ id })),
   approve: (id: string, approve: boolean) =>
